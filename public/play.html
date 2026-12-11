@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1022">
+<title>참가 · 회식 팀 대항 게임쇼</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #top{display:flex;align-items:center;gap:8px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid rgba(255,255,255,.06);font-weight:800}
+  #top .me{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px}
+  #view{padding:18px 16px 30px;min-height:calc(100vh - 54px);display:flex;flex-direction:column}
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:20px}
+  .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
+  h2{font-size:26px;letter-spacing:-.5px}
+  .big{font-size:84px;line-height:1}
+  input.name{width:100%;font-size:20px;padding:14px;border-radius:14px;border:1px solid var(--line);background:#0b0e20;color:var(--text);margin:8px 0 16px;-webkit-user-select:text;user-select:text}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tbtn{padding:16px 10px;border-radius:14px;background:var(--card);border:2px solid var(--line);font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px}
+  .tbtn.sel{border-color:var(--accent);background:#2a2a14}
+  .cta{width:100%;font-size:20px;padding:16px;border-radius:16px;margin-top:18px}
+  .rules{text-align:left;margin-top:6px}
+  .rules li{list-style:none;padding:8px 0 8px 30px;position:relative;font-size:17px;line-height:1.45}
+  .rules li::before{content:attr(data-n);position:absolute;left:0;top:9px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#1b1600;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center}
+  .count{font-size:150px;font-weight:900;color:var(--accent)}
+
+  /* 8.2초 */
+  .clock{font-size:76px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+  .clock.blind{color:var(--muted)}
+  .round{width:220px;height:220px;border-radius:50%;font-size:40px;font-weight:900;margin-top:20px}
+  .round.start{background:var(--ok);color:#03281a;box-shadow:0 10px 0 #17895c}
+  .round.stop{background:var(--bad);color:#fff;box-shadow:0 10px 0 #a3262a}
+  .round:active{transform:translateY(6px);box-shadow:none}
+
+  /* 숫자판 */
+  .grid16{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:420px;margin:10px auto}
+  .cell{aspect-ratio:1;border-radius:14px;background:var(--card);border:2px solid var(--line);font-size:30px;font-weight:900;display:flex;align-items:center;justify-content:center}
+  .cell.gone{visibility:hidden}
+  .cell.wrong{background:#5a1622;border-color:var(--bad);animation:shake .25s}
+  .cell.ok{background:#143e30;border-color:var(--ok)}
+  .hud{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:420px;margin:0 auto;font-weight:800}
+  .hud .t{font-size:30px;font-variant-numeric:tabular-nums}
+  .hud .n{font-size:18px;color:var(--muted)}
+  .hud .n b{color:var(--accent);font-size:28px}
+
+  /* 과녁 */
+  canvas#tgt{width:100%;max-width:400px;aspect-ratio:1;border-radius:20px;background:#0b0e20;touch-action:none;display:block;margin:6px auto}
+  .shots{display:flex;gap:8px;justify-content:center;font-size:18px;font-weight:800}
+  .shots span{padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+
+  /* 경마 */
+  .tap{width:min(78vw,320px);height:min(78vw,320px);border-radius:50%;font-size:46px;font-weight:900;color:#fff;margin-top:16px;box-shadow:0 12px 0 rgba(0,0,0,.35);touch-action:manipulation}
+  .tap:active,.tap.hit{transform:translateY(8px) scale(.98);box-shadow:0 4px 0 rgba(0,0,0,.35)}
+  .mini{width:100%;height:16px;border-radius:99px;background:var(--card);overflow:hidden;margin-top:6px}
+  .mini i{display:block;height:100%;transition:width .15s linear}
+
+  .rec{font-size:40px;font-weight:900;color:var(--accent)}
+  .pill{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:800}
+</style>
+</head>
+<body>
+<div id="top"><span>🎮 게임쇼</span><span class="muted" id="roomLbl"></span><span class="me" id="me"></span></div>
+<div id="view"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/play.js"></script>
+</body>
+</html>

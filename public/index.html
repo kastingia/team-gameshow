@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>회식 팀 대항 게임쇼</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+  main{max-width:520px;margin:0 auto;padding:56px 20px;text-align:center}
+  h1{font-size:40px;line-height:1.2;margin:12px 0 10px;letter-spacing:-1px}
+  h1 span{color:var(--accent)}
+  .emo{font-size:56px}
+  .box{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:24px;margin-top:22px;text-align:left}
+  .box h2{font-size:18px;margin-bottom:6px}
+  .row{display:flex;gap:10px;margin-top:14px}
+  input{flex:1;min-width:0;font-size:22px;letter-spacing:6px;text-align:center;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0b0e20;color:var(--text)}
+  .btn{font-size:17px;padding:14px 20px}
+  .full{width:100%;margin-top:14px}
+  ul{margin:10px 0 0 18px;color:var(--muted);line-height:1.8}
+</style>
+</head>
+<body>
+<main>
+  <div class="emo">🎯⏱️🔢🌀🏇</div>
+  <h1>회식 <span>팀 대항</span><br>게임쇼</h1>
+  <p class="muted">앉은 자리에서 폰으로 다 같이 참여하는 미니게임 5종</p>
+
+  <div class="box">
+    <h2>📱 참가하기</h2>
+    <p class="muted">큰 화면에 보이는 방 번호 4자리를 입력하세요</p>
+    <div class="row">
+      <input id="code" inputmode="numeric" maxlength="4" placeholder="0000">
+      <button class="btn primary" id="join">참가</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>🖥️ 진행자: 게임방 만들기</h2>
+    <p class="muted">노트북을 TV·빔프로젝터에 연결하고 이 버튼을 누르세요</p>
+    <ul>
+      <li>QR로 팀원 입장 → 팀 나누기</li>
+      <li>Space(또는 PPT 리모컨)로 다음 진행</li>
+    </ul>
+    <button class="btn full" id="create">게임방 만들기</button>
+  </div>
+</main>
+<script>
+  const code = document.getElementById('code');
+  document.getElementById('join').onclick = () => { if (/^\d{4}$/.test(code.value)) location.href = '/play/' + code.value; else code.focus(); };
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('join').click(); });
+  document.getElementById('create').onclick = async () => {
+    const r = await fetch('/api/rooms', { method: 'POST' }).then((x) => x.json());
+    try { localStorage.setItem('hostkey:' + r.code, r.key); } catch (e) {}
+    location.href = `/host/${r.code}?k=${r.key}`;
+  };
+</script>
+</body>
+</html>

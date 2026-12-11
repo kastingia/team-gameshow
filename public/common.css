@@ -1,0 +1,23 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+:root{
+  --bg:#0d1022; --bg2:#161a36; --card:#1d2246; --line:#2c3366; --text:#f4f5ff; --muted:#9aa1d4;
+  --accent:#ffd34d; --accent2:#ff5a8a; --ok:#2ee59d; --bad:#ff5a5f;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:radial-gradient(1200px 700px at 20% -10%,#2a2470 0%,transparent 60%),radial-gradient(1000px 600px at 110% 110%,#5a1f5c 0%,transparent 55%),var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;color:inherit}
+input,textarea{font-family:inherit}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-weight:700;font-size:15px}
+.btn:hover{border-color:#4b55a8}
+.btn.primary{background:var(--accent);color:#1b1600;border-color:var(--accent)}
+.btn.danger{background:#3a1626;border-color:#6b2440;color:#ff9fb6}
+.muted{color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:700}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+.pop{animation:pop .45s ease-out both}
+.up{animation:up .5s ease-out both}
