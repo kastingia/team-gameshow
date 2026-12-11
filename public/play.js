@@ -35,7 +35,7 @@ const solo = () => S.mode === 'solo';
 
 function renderMe() {
   const m = me();
-  $('#me').innerHTML = m ? `${solo() ? '' : `<span class="dot" style="background:${teamOf(m.team).color}"></span>`}${esc(m.name)} · ${m.pts}점 · ${m.rank}위` : '';
+  $('#me').innerHTML = m ? `${solo() ? '' : `<span class="dot" style="background:${teamOf(m.team).color}"></span>`}${esc(m.name)}` : '';
 }
 
 function render() {
@@ -59,12 +59,12 @@ function render() {
     case 'countdown': return renderCountdown();
     case 'play':
       if (!isPart) return wait('👀', '이번 게임은 관전!', '다음 게임부터 참여할 수 있어요');
-      if (submitted) return wait('✅', '기록 제출 완료', `<div class="rec">${esc(my.record || '')}</div>${my.pts != null ? `<div style="font-size:22px;font-weight:800;margin-top:6px">+${my.pts}점</div>` : ''}<p class="muted">다른 사람을 기다리는 중…</p>`);
+      if (submitted) return wait('✅', '기록 제출 완료', `<div class="rec">${esc(my.record || '')}</div><p class="muted">다른 사람을 기다리는 중…</p>`);
       return playGame();
     case 'result': return renderResult();
     case 'final': return renderFinal();
     case 'draw': return renderDraw();
-    default: { const m = me(); return wait('📺', '큰 화면을 봐 주세요', `현재 <b style="color:var(--accent)">${m.rank}위</b> · ${m.pts}점<br>곧 다음 게임이 시작돼요`); }
+    default: return wait('📺', '큰 화면을 봐 주세요', '곧 다음 게임이 시작돼요');
   }
 }
 function wait(emoji, title, sub) { view.innerHTML = `<div class="center"><div class="big pop">${emoji}</div><h2>${title}</h2><div class="muted" style="font-size:17px;line-height:1.6">${sub || ''}</div></div>`; }
@@ -224,7 +224,7 @@ function playTarget() {
   const PTS = [30, 27, 24, 21, 18, 15, 12, 9, 6, 3];
   const COLS = ['#ffd34d', '#ffd34d', '#ff5a5f', '#ff5a5f', '#2f9bff', '#2f9bff', '#2b2f55', '#2b2f55', '#f4f5ff', '#f4f5ff'];
   const PERIODS = [2.3, 1.8, 1.35];
-  let shot = 0, stage = 'x', lockX = 0, st = performance.now(), off = Math.random(), hits = [], shots = [], done = false;
+  let shot = 0, stage = 'x', lockX = 0, st = performance.now(), off = Math.random(), hits = [], shots = [], dists = [], done = false;
   const tri = (u) => { const f = u - Math.floor(u); return f < 0.5 ? f * 2 : 2 - f * 2; };
   const posNow = () => 20 + tri((performance.now() - st) / 1000 / PERIODS[shot] + off) * (W - 40);
   const scoreAt = (x, y) => { const d = Math.hypot(x - C, y - C) / R; const k = Math.floor(d * 10); return k < 10 ? PTS[k] : 0; };
@@ -250,14 +250,14 @@ function playTarget() {
     buzz(20);
     if (stage === 'x') { lockX = posNow(); stage = 'y'; st = performance.now(); off = Math.random(); $('#msg').textContent = '이번엔 가로선! 가운데서 탭!'; return; }
     const lockY = posNow(), s = scoreAt(lockX, lockY);
-    hits.push({ x: lockX, y: lockY }); shots.push(s); stage = 'show';
+    hits.push({ x: lockX, y: lockY }); shots.push(s); dists.push(Math.hypot(lockX - C, lockY - C) / R); stage = 'show';
     $('#shots').children[shot].textContent = `${shot + 1}발 ${s}점`;
     $('#sum').textContent = shots.reduce((a, b) => a + b, 0);
     $('#msg').textContent = s === 30 ? '🎯 정중앙!!' : s >= 21 ? '👍 좋아요!' : s > 0 ? '아깝다!' : '빗나감 😅';
     buzz(s >= 24 ? [30, 40, 30] : 40);
     timers.push(setTimeout(() => {
       shot++;
-      if (shot >= 3) { done = true; submit({ shots }); return; }
+      if (shot >= 3) { done = true; submit({ dist: dists }); return; }
       stage = 'x'; st = performance.now(); off = Math.random(); $('#msg').textContent = `${shot + 1}발째 · 더 빨라져요!`;
     }, 900));
   });
@@ -294,7 +294,7 @@ socket.on('halli', (m) => {
   else if (m.type === 'false') { $('#fb').innerHTML = '<span class="no">❌ 헛종! −5점</span>'; buzz([60, 40, 60]); }
   else if (m.type === 'round') {
     const mine = m.list.findIndex((x) => x.pid === pid);
-    $('#fb').innerHTML = mine >= 0 ? `<span class="ok">🔔 ${mine + 1}등! +${m.list[mine].pts}점</span>` : (m.list.length ? `🥇 ${esc(m.list[0].name)} ${(m.list[0].rt / 1000).toFixed(2)}초` : '아무도 못 쳤어요!');
+    $('#fb').innerHTML = mine >= 0 ? `<span class="ok">🔔 땡! 반응 ${(m.list[mine].rt / 1000).toFixed(2)}초</span>` : '라운드 끝! 다음 카드 준비…';
     H.rung = H.i;
   }
 });
@@ -307,7 +307,7 @@ function playHoop() {
     <p class="muted" style="text-align:center">공을 <b style="color:var(--text)">위로 쓸어올려</b> 던지세요 · 비스듬히 쓸면 방향 조절</p>`;
   const cv = $('#hoop'), ctx = cv.getContext('2d');
   const W = 400, BX = 200, BY = 520, HY = 150;
-  let makes = 0, t0 = performance.now(), ball = null, msg = '', msgT = 0, phase0 = Math.random() * 6, done = false, start = null;
+  let makes = 0, lastAt = 0, t0 = performance.now(), ball = null, msg = '', msgT = 0, phase0 = Math.random() * 6, done = false, start = null;
   const speed = () => 1.5 + makes * 0.28;
   let ang = phase0, lastT = performance.now();
   const hoopX = () => 200 + 135 * Math.sin(ang);
@@ -332,7 +332,7 @@ function playHoop() {
       if (u < 0.75) drawRim();
       if (u >= 1) {
         const ok = Math.abs(ball.x1 - hx) < 30;
-        if (ok) { makes++; $('#mk').textContent = makes; msg = makes % 3 === 0 ? '🔥 불붙었다!' : '골!! 🎉'; buzz([20, 30, 20]); } else { msg = '아깝다!'; buzz(40); }
+        if (ok) { makes++; lastAt = Math.round(now - t0); $('#mk').textContent = makes; msg = makes % 3 === 0 ? '🔥 불붙었다!' : '골!! 🎉'; buzz([20, 30, 20]); } else { msg = '아깝다!'; buzz(40); }
         msgT = now; ball = null;
       }
     } else {
@@ -340,7 +340,7 @@ function playHoop() {
       if (!done) { ctx.font = '68px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏀', BX, BY); }
     }
     if (msg && now - msgT < 700) { ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = msg.startsWith('아') ? '#ff9fb6' : '#ffd34d'; ctx.textAlign = 'center'; ctx.fillText(msg, 200, 330); }
-    if (left <= 0 && !done) { done = true; submit({ makes }); return; }
+    if (left <= 0 && !done) { done = true; submit({ makes, lastAt }); return; }
     timers.push(requestAnimationFrame(frame));
   }
   timers.push(requestAnimationFrame(frame));
@@ -356,10 +356,10 @@ function playHoop() {
 
 // ---------- 구구단 ----------
 function playGugu() {
-  const DUR = (game().play || 30) * 1000;
+  const DUR = (game().play || 45) * 1000;
   let correct = 0, wrong = 0, done = false, cur = null;
   const t0 = performance.now();
-  view.innerHTML = `<div class="hud"><span class="n">정답 <b id="gc">0</b>/10 · 오답 <span id="gw">0</span></span><span class="t" id="gt">30.0</span></div>
+  view.innerHTML = `<div class="hud"><span class="n">정답 <b id="gc">0</b>/10 · 오답 <span id="gw">0</span></span><span class="t" id="gt">0.0</span></div>
     <div class="q" id="q"></div><div class="opts" id="o"></div>`;
   const shuffle = (a) => a.sort(() => Math.random() - 0.5);
   const next = () => {
@@ -371,14 +371,14 @@ function playGugu() {
     $('#q').textContent = `${a} × ${b}`;
     $('#o').innerHTML = shuffle([...set]).map((v) => `<button data-v="${v}">${v}</button>`).join('');
   };
-  const finish = () => { if (done) return; done = true; submit({ correct, wrong }); };
+  const finish = () => { if (done) return; done = true; submit({ correct, wrong, ms: Math.round(Math.min(DUR, performance.now() - t0)) }); };
   $('#o').addEventListener('pointerdown', (ev) => {
     const b = ev.target.closest('button'); if (!b || done) return; ev.preventDefault();
     if (+b.dataset.v === cur.ans) { correct++; $('#gc').textContent = correct; b.classList.add('right'); buzz(15); if (correct >= 10) return finish(); setTimeout(next, 150); }
     else { wrong++; $('#gw').textContent = wrong; b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); buzz([40, 30, 40]); }
   });
   next();
-  timers.push(setInterval(() => { const left = Math.max(0, DUR - (performance.now() - t0)); $('#gt').textContent = (left / 1000).toFixed(1); if (left <= 0) finish(); }, 50));
+  timers.push(setInterval(() => { const el = performance.now() - t0; if (!done) $('#gt').textContent = (Math.min(el, DUR) / 1000).toFixed(1); if (el >= DUR) finish(); }, 50));
 }
 
 // ---------- 경마 (관전) ----------
@@ -441,15 +441,13 @@ function renderResult() {
   const g = game(), R = S.result;
   const mine = R && R.players.find((p) => p.pid === pid);
   const m = me();
-  if (S.hideResults) return wait('🤫', `${g.name} 종료!`, `${mine ? `내 기록 <b style="color:var(--accent)">${esc(mine.record)}</b><br>` : ''}결과는 마지막에 공개돼요`);
-  if (!mine) return wait('📺', '큰 화면에서 결과 확인!', '');
+  if (!mine) return wait('📺', '큰 화면을 봐 주세요', '');
   if (R.type === 'bet') {
-    if (!mine.bet) return wait('🙂', '배팅 안 함', `${esc(mine.record)}<br>현재 ${m.pts}점 · ${m.rank}위`);
-    return wait(mine.win ? '🎉' : '💸', mine.win ? '성공!' : '실패…', `<div class="rec" style="color:${mine.win ? 'var(--ok)' : 'var(--bad)'}">${mine.pts > 0 ? '+' : ''}${mine.pts}점</div>${esc(mine.record)}<br>현재 <b style="color:var(--text)">${m.pts}점 · ${m.rank}위</b>`);
+    if (S.hideResults) return wait('🤫', `${g.name} 종료!`, '결과는 마지막에 공개돼요');
+    if (!mine.bet) return wait('🙂', '배팅 안 함', esc(mine.record));
+    return wait(mine.win ? '🎉' : '💸', mine.win ? '성공!' : '실패…', `<div class="rec" style="color:${mine.win ? 'var(--ok)' : 'var(--bad)'}">${mine.pts > 0 ? '+' : ''}${mine.pts}점</div>${esc(mine.record)}<br>내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
   }
-  view.innerHTML = `<div class="center"><div class="big pop">${mine.rank === 1 ? '🥇' : mine.rank === 2 ? '🥈' : mine.rank === 3 ? '🥉' : '🎮'}</div>
-    <h2>${esc(g.name)} 결과</h2><div class="rec">+${mine.pts}점</div><div class="muted" style="font-size:18px">${esc(mine.record)}</div>
-    <div class="card" style="width:100%;margin-top:12px;font-size:18px;line-height:1.9">이번 게임 <b>${mine.rank}위</b> / ${R.players.length}명<br>누적 <b style="color:var(--accent)">${m.pts}점 · 전체 ${m.rank}위</b></div></div>`;
+  wait(g.emoji, `${esc(g.name)} 종료!`, `내 기록<div class="rec">${esc(mine.record)}</div>순위와 점수는 큰 화면에서 발표돼요`);
 }
 function renderFinal() {
   const F = S.final, n = F.list.length, step = S.finalStep, m = me();
@@ -461,7 +459,7 @@ function renderFinal() {
   }
   const idx = F.list.findIndex((p) => p.pid === pid);
   if (idx >= 0 && idx >= n - step) return idx === 0 ? wait('🏆', '최종 우승!!', `${m.pts}점 · 축하합니다 🎉`) : wait('👏', `최종 ${F.list[idx].rank}위!`, `${m.pts}점 · 축하합니다`);
-  if (step > n || (idx < 0 && step >= n)) return wait('👏', `최종 ${m.rank}위`, `${m.pts}점 · 수고하셨어요!`);
+  if (step > n) return wait('👏', `최종 ${m.rank}위`, `${m.pts}점 · 수고하셨어요!`);
   wait('🥁', '최종 발표 중…', '두구두구… 큰 화면을 봐 주세요!');
 }
 const drawSeen = {};

@@ -39,31 +39,31 @@ const GAMES = [
   { id: 'target', name: '과녁 명중', emoji: '🎯', type: 'skill', limit: 45, cd: 3,
     tagline: '두 번 탭으로 조준하는 3발 사격',
     rules: ['세로선이 좌우로 움직일 때 탭 → 가로 위치 고정', '가로선이 위아래로 움직일 때 탭 → 세로 위치 고정', '3발, 발마다 빨라져요'],
-    scoring: '10겹 과녁 · 정중앙 30점 → 바깥 3점 · 3발 모두 정중앙이면 +10 (최대 100점)' },
+    scoring: '중심에서 가까운 거리 합계로 순위 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 't82', name: '블라인드 8.2초', emoji: '⏱️', type: 'skill', limit: 25, cd: 5,
     tagline: '3초 뒤 시계가 사라진다',
     rules: ['카운트다운이 끝나면 모두 동시에 시계가 자동으로 시작돼요', '3초가 지나면 숫자가 가려져요', '정확히 8.2초라고 생각될 때 STOP!'],
-    scoring: '오차 0초 100점 · 0.5초 65점 · 1초 30점 (오차 0.1초마다 -7점)' },
+    scoring: '8.2초와의 오차가 작은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 'n16', name: '1→16 스피드', emoji: '🔢', type: 'skill', limit: 45, cd: 3,
     tagline: '섞인 숫자판을 1부터 16까지',
     rules: ['4×4 판에 섞인 숫자를 1부터 순서대로 탭', '틀리게 누르면 +1초 벌칙'],
-    scoring: '7초 이내 100점 · 이후 1초마다 -4점 (예: 12초 80점, 20초 48점)' },
+    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 'r16', name: '16→1 셔플', emoji: '🌀', type: 'skill', limit: 60, cd: 3,
     tagline: '거꾸로 + 누를 때마다 판이 섞인다',
     rules: ['이번엔 16부터 1까지 거꾸로!', '하나 누를 때마다 남은 숫자가 전부 자리를 바꿔요', '틀리면 +1초 벌칙'],
-    scoring: '9초 이내 100점 · 이후 1초마다 -3.5점 (예: 15초 79점, 25초 44점)' },
+    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 'halli', name: '할리갈리', emoji: '🔔', type: 'halli', limit: 90, cd: 3,
     tagline: 'AI 두 명의 카드 대결, 과일 5개면 종을 쳐라!',
     rules: ['AI 알파와 AI 베타가 번갈아 카드를 뒤집어요', '보이는 두 카드에서 같은 과일이 딱 5개가 되면 🔔 종을 탭!', '아닐 때 치면 -5점 · 총 4번의 종 라운드'],
-    scoring: '라운드마다 빨리 친 순서대로 25점 → 8점 (최대 100점)' },
+    scoring: '라운드마다 빨리 친 순서대로 득점, 헛종 감점 → 합계 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 'hoop', name: '움직이는 농구골대', emoji: '🏀', type: 'skill', limit: 30, cd: 3, play: 20,
     tagline: '20초 동안 몇 골?',
     rules: ['골대가 좌우로 움직여요', '공을 위로 쓸어올려 던지기 (옆으로 비스듬히 쓸면 방향 조절)', '넣을 때마다 골대가 빨라져요'],
-    scoring: '1골 10점 (최대 100점)' },
-  { id: 'gugu', name: '구구단 스피드', emoji: '✖️', type: 'skill', limit: 40, cd: 3, play: 30,
-    tagline: '30초 안에 10문제',
-    rules: ['구구단 문제의 답을 4개 중에서 골라요', '10문제를 맞히면 끝 · 30초 제한'],
-    scoring: '정답 +10점 · 오답 -5점 (최대 100점)' },
+    scoring: '골 수 많은 순 (같으면 마지막 골이 빠른 순) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+  { id: 'gugu', name: '구구단 스피드', emoji: '✖️', type: 'skill', limit: 50, cd: 3, play: 45,
+    tagline: '10문제를 누가 제일 빨리?',
+    rules: ['구구단 문제의 답을 4개 중에서 골라요', '10문제를 맞히면 끝 · 오답은 1개당 +3초', '45초 안에 못 끝내면 남은 문제 1개당 +5초'],
+    scoring: '10문제 푼 시간 짧은 순 (오답 1개당 +3초) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
   { id: 'horse', name: '경마 배팅', emoji: '🏇', type: 'bet', surprise: true, limit: 40, cd: 3,
     tagline: '서프라이즈! 내 점수를 걸고 말을 고르세요',
     rules: ['4마리 중 한 마리를 고르고 걸 점수를 정해요', '레이스는 완전히 운! 역전과 이변이 일어나요', '내 말이 1·2등이면 건 만큼 획득, 3·4등이면 건 만큼 잃어요'],
@@ -206,38 +206,70 @@ function hostNext(room) {
   broadcast(room);
 }
 
-// ---------------- 실력 게임 채점 (절대 점수) ----------------
+// ---------------- 실력 게임 채점 (정규분포 점수) ----------------
+// 각 기록을 key(낮을수록 좋음)로 바꾼 뒤, 순위를 정규분포 분위수로 환산해 점수를 매긴다.
 const TARGET_PTS = [30, 27, 24, 21, 18, 15, 12, 9, 6, 3, 0];
 function scoreSkill(def, d) {
   switch (def.id) {
     case 'target': {
-      const shots = Array.isArray(d.shots) ? d.shots.slice(0, 3).map(Number) : null;
-      if (!shots || shots.length !== 3 || !shots.every((s) => TARGET_PTS.includes(s))) return null;
-      const sum = shots.reduce((a, b) => a + b, 0) + (shots.every((s) => s === 30) ? 10 : 0);
-      return { pts: sum, record: `${shots.join('+')}${sum > 90 ? '+10' : ''} = ${sum}점` };
+      const dist = Array.isArray(d.dist) ? d.dist.slice(0, 3).map(Number) : null; // 중심~탄착 거리 / 반지름
+      if (!dist || dist.length !== 3 || !dist.every((x) => x >= 0 && x < 3)) return null;
+      const rings = dist.map((x) => TARGET_PTS[Math.min(10, Math.floor(x * 10))]);
+      return { key: dist.reduce((a, x) => a + Math.min(x, 1.2), 0), record: `${rings.join('+')} = ${rings.reduce((a, b) => a + b, 0)}점` };
     }
     case 't82': {
       const ms = Number(d.ms); if (!(ms > 300 && ms < 30000)) return null;
       const err = Math.abs(ms - 8200) / 1000;
-      return { pts: clamp(Math.round(100 - err * 70), 0, 100), record: `${(ms / 1000).toFixed(2)}초 (오차 ${err.toFixed(2)})` };
+      return { key: err, record: `${(ms / 1000).toFixed(2)}초 (오차 ${err.toFixed(2)})` };
     }
     case 'n16': case 'r16': {
       const ms = Number(d.ms); if (!(ms >= 2500 && ms < 300000)) return null;
-      const t = ms / 1000;
-      const pts = def.id === 'n16' ? 100 - Math.max(0, t - 7) * 4 : 100 - Math.max(0, t - 9) * 3.5;
-      return { pts: clamp(Math.round(pts), 5, 100), record: `${t.toFixed(2)}초` };
+      return { key: ms, record: `${(ms / 1000).toFixed(2)}초` };
     }
     case 'hoop': {
-      const m = Math.round(Number(d.makes)); if (!(m >= 0 && m <= 25)) return null;
-      return { pts: Math.min(100, m * 10), record: `${m}골` };
+      const m = Math.round(Number(d.makes)), last = Number(d.lastAt) || 20000;
+      if (!(m >= 0 && m <= 30)) return null;
+      return { key: -m * 100000 + (m ? Math.min(last, 99999) : 0), record: `${m}골` };
     }
     case 'gugu': {
-      const c = Math.round(Number(d.correct)), w = Math.round(Number(d.wrong));
-      if (!(c >= 0 && c <= 10 && w >= 0 && w < 60)) return null;
-      return { pts: clamp(c * 10 - w * 5, 0, 100), record: `${c}정답 ${w}오답` };
+      const c = Math.round(Number(d.correct)), w = Math.round(Number(d.wrong)), ms = Number(d.ms);
+      if (!(c >= 0 && c <= 10 && w >= 0 && w < 80 && ms > 1000 && ms < 120000)) return null;
+      const t = ms / 1000 + w * 3 + (10 - c) * 5;
+      return { key: t, record: c === 10 ? `${(ms / 1000).toFixed(1)}초 · 오답 ${w}` : `${c}/10 · 오답 ${w}` };
     }
   }
   return null;
+}
+
+// 표준정규 분포 역함수 (Acklam 근사)
+function invNorm(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const dd = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const pl = 0.02425;
+  if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((dd[0] * q + dd[1]) * q + dd[2]) * q + dd[3]) * q + 1); }
+  if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((dd[0] * q + dd[1]) * q + dd[2]) * q + dd[3]) * q + 1); }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+// entries: [{pid, key}] (key 낮을수록 좋음) → pid별 {pts, rank}
+// 1등 100점, 꼴찌 10점, 가운데는 정규분포 분위수에 비례 (평균 약 55점, 중간 점수대에 몰림)
+function normalPoints(entries) {
+  const n = entries.length, out = {};
+  if (!n) return out;
+  const sorted = [...entries].sort((a, b) => a.key - b.key);
+  const zmax = n > 1 ? invNorm((n - 0.5) / n) : 1;
+  let i = 0;
+  while (i < n) {
+    let j = i; while (j + 1 < n && Math.abs(sorted[j + 1].key - sorted[i].key) < 1e-9) j++;
+    const avgRank = (i + j) / 2 + 1; // 동점이면 평균 순위
+    const p = (n - avgRank + 0.5) / n;
+    const pts = n === 1 ? 100 : Math.round(55 + (45 * invNorm(p)) / zmax);
+    for (let k = i; k <= j; k++) out[sorted[k].pid] = { pts: clamp(pts, 10, 100), rank: i + 1 };
+    i = j + 1;
+  }
+  return out;
 }
 
 // ---------------- 할리갈리 ----------------
@@ -266,7 +298,7 @@ function buildHalli(nBells) {
 }
 function startHalli(room) {
   const g = room.game;
-  g.h = { seq: buildHalli(4), i: -1, open: null, pts: {}, falses: {}, flipAt: 0, roundsDone: 0, lastRound: null };
+  g.h = { seq: buildHalli(4), i: -1, open: null, pts: {}, falses: {}, rtSum: {}, flipAt: 0, roundsDone: 0, lastRound: null };
   later(room, 1500, () => halliFlip(room));
 }
 function halliFlip(room) {
@@ -292,11 +324,12 @@ function halliResolve(room) {
   const list = order.map(([pid, rt], k) => {
     const pts = Math.round(25 - (k * 17) / (N - 1));
     h.pts[pid] = (h.pts[pid] || 0) + pts;
+    h.rtSum[pid] = (h.rtSum[pid] || 0) + rt;
     return { pid, name: room.players.get(pid)?.name || '?', rt, pts };
   });
   h.roundsDone++;
   h.lastRound = list;
-  io.to(room.code).emit('halli', { type: 'round', round: h.roundsDone, list: list.slice(0, 5), total: list.length });
+  io.to(room.code).emit('halli', { type: 'round', round: h.roundsDone, list: list.map(({ pid, name, rt }) => ({ pid, name, rt })), total: list.length });
   if (h.roundsDone >= 4) later(room, 2500, () => endGame(room));
   else later(room, 2600, () => halliFlip(room));
 }
@@ -357,12 +390,14 @@ function endGame(room) {
   let extra = {};
 
   if (def.type === 'skill') {
-    for (const pid of g.participants) { const s = g.subs[pid]; add(pid, s ? s.pts : 0, s ? s.record : '미제출'); }
+    const np = normalPoints(g.participants.filter((pid) => g.subs[pid]).map((pid) => ({ pid, key: g.subs[pid].key })));
+    for (const pid of g.participants) { const s = g.subs[pid]; add(pid, s ? np[pid].pts : 0, s ? s.record : '미제출'); }
   } else if (def.id === 'halli') {
-    const h = g.h || { pts: {}, falses: {} };
+    const h = g.h || { pts: {}, falses: {}, rtSum: {} };
+    const np = normalPoints(g.participants.map((pid) => ({ pid, key: -(h.pts[pid] || 0) * 10000 + Math.min(9999, (h.rtSum && h.rtSum[pid]) || 9999) })));
     for (const pid of g.participants) {
-      const pts = clamp(h.pts[pid] || 0, 0, 100);
-      add(pid, pts, `${pts}점${h.falses[pid] ? ` (헛종 ${h.falses[pid]})` : ''}`);
+      const raw = h.pts[pid] || 0;
+      add(pid, np[pid].pts, `종 ${raw}점${h.falses[pid] ? ` (헛종 ${h.falses[pid]})` : ''}`);
     }
   } else if (def.id === 'horse') {
     const order = g.race ? g.race.order.concat(HORSES.map((x) => x.id).filter((x) => !g.race.order.includes(x))) : [0, 1, 2, 3];
@@ -473,7 +508,7 @@ io.on('connection', (socket) => {
     if (def.type !== 'skill' || !g.participants.includes(pid) || g.subs[pid]) return;
     const s = scoreSkill(def, data); if (!s) return;
     g.subs[pid] = s;
-    socket.emit('my', { record: s.record, pts: s.pts });
+    socket.emit('my', { record: s.record });
     broadcast(room);
     if (g.participants.every((x) => g.subs[x] || !room.players.get(x)?.online)) later(room, 1500, () => endGame(room));
   });
