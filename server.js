@@ -593,5 +593,8 @@ io.on('connection', (socket) => {
   });
 });
 
+// 2부 노래·인물 퀴즈 (/quiz2)
+require('./quiz2')(app, io);
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`게임쇼 서버 실행 중: http://localhost:${PORT}`));
