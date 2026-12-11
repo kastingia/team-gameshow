@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d1022">
-<title>참가 · 회식 팀 대항 게임쇼</title>
+<title>참가 · 회식 게임쇼</title>
 <link rel="stylesheet" href="/common.css">
 <style>
   html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -57,6 +57,44 @@
 
   .rec{font-size:40px;font-weight:900;color:var(--accent)}
   .pill{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:800}
+  /* v2 */
+  .hcards{display:flex;gap:12px;justify-content:center;width:100%}
+  .hc{flex:1;max-width:160px;text-align:center}
+  .hc .who{font-weight:800;color:var(--muted);margin-bottom:6px;font-size:14px}
+  .hc.turn .who{color:var(--accent)}
+  .hcard{aspect-ratio:3/4;border-radius:16px;background:#fffaf0;display:grid;place-items:center}
+  .hcard.empty{background:rgba(255,255,255,.05);border:2px dashed var(--line)}
+  .hcard .fr{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;width:84%;font-size:30px;line-height:1.1}
+  .bellBtn{width:min(64vw,240px);height:min(64vw,240px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe78a,#f0b400 60%,#a87700);font-size:96px;margin-top:18px;box-shadow:0 10px 0 #7a5600}
+  .bellBtn:active{transform:translateY(6px);box-shadow:0 4px 0 #7a5600}
+  .bellBtn:disabled{filter:grayscale(.7) brightness(.7)}
+  .fb{min-height:30px;font-size:20px;font-weight:900;margin-top:10px}
+  .betBox{width:100%}
+  .amt{font-size:46px;font-weight:900;color:var(--accent);text-align:center;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);height:34px}
+  .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .quick button{padding:12px 0;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:800}
+  .hgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+  .hbtn{padding:14px 8px;border-radius:14px;background:var(--card);border:3px solid var(--line);font-weight:900;font-size:17px}
+  .hbtn .e{font-size:34px;display:block}
+  .outcome{display:flex;justify-content:space-between;margin-top:12px;font-size:16px}
+  .ok{color:var(--ok)} .no{color:var(--bad)}
+  .mlane{display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:800;font-size:14px}
+  .mlane .tr{flex:1;height:22px;background:var(--card);border-radius:99px;position:relative;overflow:hidden}
+  .mlane .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;transition:width .12s linear}
+  .mlane.mine{outline:2px solid var(--accent);border-radius:12px;padding:4px}
+  canvas#hoop{width:100%;max-width:400px;aspect-ratio:2/3;border-radius:20px;background:linear-gradient(#1b2150,#0b0e20);touch-action:none;display:block;margin:4px auto}
+  .q{font-size:64px;font-weight:900;text-align:center;margin:14px 0;font-variant-numeric:tabular-nums}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:420px;margin:0 auto}
+  .opts button{padding:22px 0;font-size:34px;font-weight:900;border-radius:18px;background:var(--card);border:2px solid var(--line)}
+  .opts button.right{background:#143e30;border-color:var(--ok)}
+  .opts button.wrong{background:#5a1622;border-color:var(--bad);animation:shake .25s}
+  .beer{position:relative;width:150px;height:300px;margin:10px auto;border-radius:30px 30px 24px 24px;background:rgba(255,255,255,.08);border:4px solid rgba(255,255,255,.35);overflow:hidden}
+  .beer .liq{position:absolute;left:0;right:0;bottom:0;height:62%;background:linear-gradient(#ffc93c,#e89a00)}
+  .beer .foam{position:absolute;left:0;right:0;background:#fffbe9;bottom:62%;height:0;transition:height .1s}
+  .beer.shaking{animation:shake .12s infinite}
+  .boomTxt{font-size:90px;animation:pop .4s both}
+
 </style>
 </head>
 <body>
