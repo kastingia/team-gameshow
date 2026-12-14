@@ -56,7 +56,7 @@ socket.on('state', (s) => {
     }
     if (s.phase === 'play' && prev.game && s.game) {
       if (s.game.submitted.length > prev.game.submitted.length) sfx.tick();
-      if (s.game.booms && prev.game.booms && s.game.booms.length > prev.game.booms.length) sfx.boom();
+      if (s.game.reveals && prev.game.reveals && Object.keys(s.game.reveals).length > Object.keys(prev.game.reveals).length) sfx.boom();
     }
   }
   render();
@@ -162,7 +162,7 @@ function renderBet() {
   stage.innerHTML = `<div class="center">
     <div class="surBadge">💰 배팅 타임</div>
     <h2 class="big" style="margin-top:14px">${g.emoji} 폰에서 ${g.id === 'horse' ? '말을 고르고 ' : ''}점수를 거세요!</h2>
-    <p class="sub">성공하면 건 만큼 +, 실패하면 건 만큼 − · 100점 미만이어도 100점까지 걸 수 있어요</p>
+    <p class="sub">${g.id === 'shake' ? '내 점수의 10~50% 배팅 · 당첨 확률 = 100% − 배팅 비율' : '내 점수의 0~100% 배팅 · 1등 +100% · 2등 +50% · 3등 −50% · 4등 −100%'}</p>
     ${g.id === 'horse' ? `<div class="betHorses" id="bh"></div>` : '<div style="font-size:120px;margin:20px 0">🍺</div>'}
     <div class="subCount">배팅 완료 <b id="betN">0</b> / ${S.players.filter((p) => p.online).length}명 · 준비되면 Space</div>
   </div>`;
@@ -219,10 +219,10 @@ function renderPlay() {
     return;
   }
   if (g.id === 'shake') {
-    stage.innerHTML = `<div class="center"><div class="sub">🍺 흔들어! 흔들어!</div><div class="bigTimer" id="shT">5.0</div>
-      <div class="subCount">💥 터뜨린 사람 <b id="bN">0</b> / ${S.game.participants.length}</div><div class="boomGrid" id="bg"></div></div>`;
-    const t0 = Date.now();
-    loops.push(setInterval(() => { const el = $('#shT'); if (el) el.textContent = Math.max(0, 5 - (Date.now() - t0) / 1000).toFixed(1); }, 50));
+    stage.innerHTML = `${head(g)}<div class="center" style="height:auto;margin-top:10px"><div style="font-size:90px">🍺</div><h2 class="big" style="font-size:46px">폰에서 뚜껑을 따세요!</h2>
+      <p class="sub">누르고 5초 뒤 공개 · 💥 당첨 <b id="wN" style="color:var(--ok)">0</b> · 😢 꽝 <b id="lN" style="color:var(--bad)">0</b> · 대기 <b id="oN">0</b></p>
+      <div class="boomGrid" id="bg"></div></div>`;
+    startTimer(g.limit * 1000);
     updatePlay();
     return;
   }
@@ -234,9 +234,15 @@ function renderPlay() {
 function updatePlay() {
   const g = curGame();
   if (g.id === 'shake') {
-    const booms = new Set(S.game.booms || []);
-    $('#bN').textContent = booms.size;
-    $('#bg').innerHTML = S.game.participants.map((pid) => { const p = P(pid); return p ? `<span class="chip ${booms.has(pid) ? 'boom' : ''}">${booms.has(pid) ? '💥' : '🍺'} ${esc(p.name)}</span>` : ''; }).join('');
+    const rv = S.game.reveals || {}, opened = new Set(S.game.opened || []);
+    const vals = Object.values(rv);
+    $('#wN').textContent = vals.filter((x) => x).length; $('#lN').textContent = vals.filter((x) => !x).length;
+    $('#oN').textContent = [...opened].filter((pid) => rv[pid] == null).length;
+    $('#bg').innerHTML = S.game.participants.map((pid) => {
+      const p = P(pid); if (!p) return '';
+      const st = rv[pid] === true ? ['boom', '💥'] : rv[pid] === false ? ['', '😢'] : opened.has(pid) ? ['', '🫧'] : ['', '🍺'];
+      return `<span class="chip ${st[0]}" style="${rv[pid] === false ? 'opacity:.5' : ''}">${st[1]} ${esc(p.name)}</span>`;
+    }).join('');
     return;
   }
   if (g.type !== 'skill') return;
@@ -304,6 +310,8 @@ function renderResult() {
 }
 function renderBetResult(g, R) {
   const bettors = R.players.filter((p) => p.bet > 0);
+  const nobet = R.players.filter((p) => !(p.bet > 0) && p.record === '배팅 안 함').length;
+  const noshow = R.players.filter((p) => p.record === '미참여').length;
   const wins = bettors.filter((p) => p.win), loses = bettors.filter((p) => !p.win);
   const best = [...bettors].sort((a, b) => b.pts - a.pts)[0], worst = [...bettors].sort((a, b) => a.pts - b.pts)[0];
   const orderTxt = R.order ? `<p class="sub" style="margin-bottom:10px">🏁 ${R.order.map((id, i) => `${i + 1}등 <b style="color:${S.horses[id].color}">${id + 1}번 ${esc(S.horses[id].name)}</b>`).join(' · ')}</p>` : '';
@@ -312,9 +320,10 @@ function renderBetResult(g, R) {
     <h2 class="big" style="font-size:44px">${g.emoji} ${esc(g.name)} 결과</h2>${orderTxt}
     <div class="sum3"><div class="b">🎉 성공<b style="color:var(--ok)">${wins.length}명</b></div><div class="b">💸 실패<b style="color:var(--bad)">${loses.length}명</b></div>
       ${best && best.pts > 0 ? `<div class="b">🚀 최대 획득<b>${esc(best.name)} +${best.pts}</b></div>` : ''}
-      ${worst && worst.pts < 0 ? `<div class="b">😱 최대 손실<b>${esc(worst.name)} ${worst.pts}</b></div>` : ''}</div>
+      ${worst && worst.pts < 0 ? `<div class="b">😱 최대 손실<b>${esc(worst.name)} ${worst.pts}</b></div>` : ''}
+      ${nobet ? `<div class="b">🙂 배팅 안 함<b>${nobet}명</b></div>` : ''}${noshow ? `<div class="b">🚪 불참 +50<b>${noshow}명</b></div>` : ''}</div>
     <div class="plist ${rows.length > 6 ? 'lb' : ''}" style="text-align:left">${rows.map((p, i) => `
-      <div class="prow" style="animation-delay:${200 + i * 70}ms"><span>${p.win ? '✅' : '❌'}</span>${dotFor(p)}<span>${esc(p.name)}</span><span class="rec"><span class="muted" style="font-weight:600">${esc(p.record)}</span> <span class="pts ${p.pts >= 0 ? 'plus' : 'minus'}">${signed(p.pts)}</span></span></div>`).join('') || '<div class="muted">배팅한 사람이 없어요</div>'}</div></div>`;
+      <div class="prow" style="animation-delay:${200 + i * 70}ms"><span>${p.win ? '✅' : p.pts === 0 ? '➖' : '❌'}</span>${dotFor(p)}<span>${esc(p.name)}</span><span class="rec"><span class="muted" style="font-weight:600">${esc(p.record)}</span> <span class="pts ${p.pts >= 0 ? 'plus' : 'minus'}">${signed(p.pts)}</span></span></div>`).join('') || '<div class="muted">배팅한 사람이 없어요</div>'}</div></div>`;
 }
 
 function renderStandings() {

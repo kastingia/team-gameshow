@@ -7,10 +7,10 @@ const socket = io();
 const PKEY = 'pid:' + code;
 let pid = null; try { pid = localStorage.getItem(PKEY); } catch (e) {}
 let S = null, joined = false, lastKey = '', goAt = 0, timers = [];
-let my = { record: null, pts: null, bet: null, threshold: null };
-let pickTeam = null;
+let my = { record: null, pts: null, bet: null, shake: null };
+let pickTeam = null, toastMsg = '';
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
-const clearAll = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); cancelAnimationFrame(t); }); timers = []; motionOff(); };
+const clearAll = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); cancelAnimationFrame(t); }); timers = []; };
 $('#roomLbl').textContent = '#' + code;
 
 socket.on('connect', () => socket.emit('player:hello', { code, pid }, (r) => {
@@ -23,10 +23,12 @@ socket.on('state', (s) => {
   const prevPhase = S && S.phase, prevCur = S && S.cur;
   S = s;
   if (s.game && s.game.countdownMs != null) goAt = Date.now() + s.game.countdownMs;
-  if (prevCur !== s.cur || (s.phase === 'intro' && prevPhase !== 'intro')) my = { record: null, pts: null, bet: null, threshold: null };
+  if (prevCur !== s.cur || (s.phase === 'intro' && prevPhase !== 'intro')) my = { record: null, pts: null, bet: null, shake: null };
   render();
 });
-socket.on('my', (m) => { Object.assign(my, m); if (m.record != null || m.bet) { lastKey = ''; render(); } });
+socket.on('my', (m) => { Object.assign(my, m); if (m.record != null || m.bet) { lastKey = ''; render(); } if (m.shake) onShakeResult(); });
+// 같은 이름으로 다른 기기(브라우저)에서 다시 들어온 경우
+socket.on('kicked', () => { joined = false; socket.disconnect(); view.innerHTML = `<div class="center"><div class="big">📱</div><h2>다른 화면에서 다시 접속했어요</h2><p class="muted">새로 연 화면에서 계속 참여하세요</p></div>`; });
 
 const me = () => S && S.players.find((p) => p.pid === pid);
 const teamOf = (id) => (S && S.teams.find((t) => t.id === id)) || { name: '?', color: '#888' };
@@ -67,15 +69,19 @@ function render() {
     default: return wait('📺', '큰 화면을 봐 주세요', '곧 다음 게임이 시작돼요');
   }
 }
-function wait(emoji, title, sub) { view.innerHTML = `<div class="center"><div class="big pop">${emoji}</div><h2>${title}</h2><div class="muted" style="font-size:17px;line-height:1.6">${sub || ''}</div></div>`; }
+function wait(emoji, title, sub) {
+  view.innerHTML = `<div class="center"><div class="big pop">${emoji}</div><h2>${title}</h2><div class="muted" style="font-size:17px;line-height:1.6">${sub || ''}</div>${toastMsg ? `<div class="pill" style="margin-top:14px;color:var(--accent)">${esc(toastMsg)}</div>` : ''}</div>`;
+  toastMsg = '';
+}
 
 // ---------- 입장 ----------
 function teamButtons(sel) { return `<div class="tgrid">${S.teams.map((t) => `<button class="tbtn ${sel === t.id ? 'sel' : ''}" data-t="${t.id}"><span class="dot" style="background:${t.color}"></span>${esc(t.name)} <span class="muted">${t.members}</span></button>`).join('')}</div>`; }
 function renderJoin() {
   let saved = ''; try { saved = localStorage.getItem('pname') || ''; } catch (e) {}
-  view.innerHTML = `<div class="card up"><h2>👋 게임쇼 참가</h2><p class="muted" style="margin-top:4px">${esc(S.title)} · ${solo() ? '개인전' : '팀전'}</p>
+  view.innerHTML = `<div class="card up"><h2>🎡 연수원랜드 입장</h2><p class="muted" style="margin-top:4px">${esc(S.title)} · ${solo() ? '개인전' : '팀전'}</p>
     <div style="margin-top:16px;font-weight:700">이름 (최대 12자)</div>
     <input class="name" id="nm" maxlength="12" placeholder="예: 차명로" value="${esc(saved)}">
+    <p class="muted" style="font-size:13px;margin:-8px 0 12px">연결이 끊겼다면 같은 이름으로 들어오면 점수가 이어져요</p>
     ${solo() ? '' : `<div style="font-weight:700;margin-bottom:8px">팀 선택 <span class="muted" style="font-weight:500">(안 고르면 자동 배정)</span></div>${teamButtons(pickTeam)}`}
     <button class="btn primary cta" id="go">입장하기</button><p class="muted" id="err" style="margin-top:8px;color:var(--bad)"></p></div>`;
   view.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { pickTeam = +b.dataset.t; view.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('sel', x === b)); });
@@ -83,16 +89,24 @@ function renderJoin() {
     const name = $('#nm').value.trim();
     if (!name) { $('#err').textContent = '이름을 입력해 주세요'; return; }
     try { localStorage.setItem('pname', name); } catch (e) {}
-    socket.emit('player:join', { name, team: pickTeam }, (r) => {
+    const send = (force) => socket.emit('player:join', { name, team: pickTeam, force }, (r) => {
+      if (r && r.dup) {
+        $('#err').innerHTML = `${esc(r.reason)}<br>본인이 맞으면 이어하기를, 아니면 이름 뒤에 숫자를 붙여 주세요.<br><button class="btn" id="again" style="margin-top:8px">🔄 본인이에요 · 이어하기</button>`;
+        $('#again').onclick = () => send(true);
+        return;
+      }
       if (!r || !r.ok) { $('#err').textContent = (r && r.reason) || '입장 실패'; return; }
       pid = r.pid; joined = true; try { localStorage.setItem(PKEY, pid); } catch (e) {}
+      if (r.late) toastMsg = `앞서 진행된 게임 ${r.late}개는 미참여 점수(각 50점)로 반영됐어요`;
+      if (r.rejoined) toastMsg = '다시 연결됐어요! 이어서 참여해요';
       lastKey = '';
     });
+    send(false);
   };
 }
 function renderLobby() {
   const m = me();
-  view.innerHTML = `<div class="center"><div class="big pop">🙌</div><h2>입장 완료!</h2><p class="muted">큰 화면에 내 이름이 보이면 성공이에요</p>
+  view.innerHTML = `<div class="center"><div class="big pop">🙌</div><h2>입장 완료!</h2><p class="muted">큰 화면에 내 이름이 보이면 성공이에요</p>${toastMsg ? `<div class="pill" style="margin-top:10px;color:var(--accent)">${esc(toastMsg)}</div>` : ''}
     ${solo() ? '' : `<div class="card" style="width:100%;margin-top:18px"><div style="font-weight:700;margin-bottom:10px">내 팀 (시작 전까지 변경 가능)</div>${teamButtons(m.team)}</div>`}</div>`;
   view.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => socket.emit('player:team', { team: +b.dataset.t }));
 }
@@ -106,49 +120,49 @@ function renderIntro() {
 }
 
 // ---------- 배팅 ----------
-async function askMotion() {
-  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') await DeviceMotionEvent.requestPermission(); } catch (e) {}
-}
 function renderBet() {
   const g = game(), m = me();
-  const max = Math.max(100, m.pts);
+  const [lo, hi, step] = g.id === 'shake' ? [10, 50, 5] : [0, 100, 10];
   const b = my.bet;
-  let amt = b ? b.amount : Math.min(max, Math.round(max / 2 / 10) * 10);
+  let pct = b ? b.pct : g.id === 'shake' ? 20 : 50;
   let horse = b ? b.horse : null;
+  const RATE = ['+100%', '+50%', '−50%', '−100%'];
   view.innerHTML = `<div class="betBox up">
-    <h2 style="text-align:center">${g.emoji} ${esc(g.name)}${g.id === 'shake' ? ' 배팅' : ''}</h2>
-    <p class="muted" style="text-align:center;margin-top:4px">내 점수 <b style="color:var(--text)">${m.pts}점</b> · 최대 ${max}점까지</p>
-    ${g.id === 'horse' ? `<div class="hgrid">${S.horses.map((h, i) => `<button class="hbtn" data-h="${i}" style="${horse === i ? `border-color:${h.color};background:#24203a` : ''}"><span class="e">🏇</span><span style="color:${h.color}">${i + 1}번 ${esc(h.name)}</span></button>`).join('')}</div>` : '<div style="text-align:center;font-size:70px;margin:8px 0">🍺</div>'}
-    <div class="card" style="margin-top:6px">
-      <div class="amt" id="amt">${amt}</div>
-      <input type="range" id="rng" min="0" max="${max}" step="10" value="${amt}">
-      <div class="quick"><button data-q="0">0</button><button data-q=".25">25%</button><button data-q=".5">50%</button><button data-q="1">올인</button></div>
-      <div class="outcome"><span class="ok" id="oWin"></span><span class="no" id="oLose"></span></div>
+    <h2 style="text-align:center">${g.emoji} ${esc(g.name)}</h2>
+    <p class="muted" style="text-align:center;margin-top:4px">내 점수 <b style="color:var(--text)">${m.pts}점</b> · ${lo}~${hi}% 배팅 가능</p>
+    ${g.id === 'horse' ? `<div class="hgrid">${S.horses.map((h, i) => `<button class="hbtn" data-h="${i}" style="${horse === i ? `border-color:${h.color};background:#24203a` : ''}"><span class="e">🏇</span><span style="color:${h.color}">${i + 1}번 ${esc(h.name)}</span></button>`).join('')}</div>
+      <div class="muted" style="text-align:center;font-size:14px">내 말 순위별: 1등 +100% · 2등 +50% · 3등 −50% · 4등 −100%</div>` : '<div style="text-align:center;font-size:70px;margin:8px 0">🍺</div>'}
+    <div class="card" style="margin-top:8px">
+      <div class="amt"><span id="pct">${pct}</span>%<span style="font-size:22px;color:var(--muted)"> · <span id="amt"></span>점</span></div>
+      <input type="range" id="rng" min="${lo}" max="${hi}" step="${step}" value="${pct}">
+      <div class="quick">${(g.id === 'shake' ? [10, 20, 30, 50] : [0, 30, 50, 100]).map((q) => `<button data-q="${q}">${q === 100 ? '올인' : q + '%'}</button>`).join('')}</div>
+      <div id="out" style="margin-top:12px;font-size:15px;line-height:1.7"></div>
     </div>
     <button class="btn primary cta" id="ok">${b ? '✅ 배팅 완료 (다시 바꾸기)' : '배팅 확정'}</button>
-    <p class="muted" style="text-align:center;margin-top:8px" id="note">${g.id === 'shake' ? '확정을 누르면 흔들기 센서 사용을 물어볼 수 있어요 → 허용' : '진행자가 마감하기 전까지 바꿀 수 있어요'}</p></div>`;
+    <p class="muted" style="text-align:center;margin-top:8px" id="note">${g.id === 'horse' ? '0%면 점수 변동 없이 구경만 해요 · ' : ''}진행자가 마감하기 전까지 바꿀 수 있어요</p></div>`;
   const upd = () => {
-    $('#amt').textContent = amt; $('#rng').value = amt;
-    $('#oWin').textContent = `성공 → ${m.pts + amt}점`; $('#oLose').textContent = `실패 → ${Math.max(0, m.pts - amt)}점`;
+    const amt = Math.round((m.pts * pct) / 100);
+    $('#pct').textContent = pct; $('#rng').value = pct; $('#amt').textContent = amt;
+    if (g.id === 'shake') $('#out').innerHTML = `당첨 확률 <b style="color:var(--accent);font-size:20px">${100 - pct}%</b><div class="outcome" style="margin-top:4px"><span class="ok">당첨 → ${m.pts + amt}점</span><span class="no">꽝 → ${m.pts - amt}점</span></div>`;
+    else $('#out').innerHTML = amt ? `<div class="outcome"><span class="ok">1등 ${m.pts + amt} · 2등 ${m.pts + Math.round(amt / 2)}</span><span class="no">3등 ${m.pts - Math.round(amt / 2)} · 4등 ${m.pts - amt}</span></div>` : '<span class="muted">0% → 점수 변동 없이 구경</span>';
   };
   upd();
-  $('#rng').oninput = (e) => { amt = +e.target.value; upd(); };
-  view.querySelectorAll('[data-q]').forEach((x) => x.onclick = () => { amt = Math.round((max * +x.dataset.q) / 10) * 10; if (x.dataset.q === '1') amt = max; upd(); });
+  $('#rng').oninput = (e) => { pct = +e.target.value; upd(); };
+  view.querySelectorAll('[data-q]').forEach((x) => x.onclick = () => { pct = +x.dataset.q; upd(); });
   view.querySelectorAll('[data-h]').forEach((x) => x.onclick = () => {
     horse = +x.dataset.h;
     view.querySelectorAll('[data-h]').forEach((y) => { const h = S.horses[+y.dataset.h]; y.style.borderColor = +y.dataset.h === horse ? h.color : ''; y.style.background = +y.dataset.h === horse ? '#24203a' : ''; });
   });
-  $('#ok').onclick = async () => {
-    if (g.id === 'horse' && horse == null) { $('#note').textContent = '👆 먼저 말을 골라 주세요!'; $('#note').style.color = 'var(--bad)'; return; }
-    if (g.id === 'shake') await askMotion();
-    socket.emit('player:bet', { amount: amt, horse });
+  $('#ok').onclick = () => {
+    if (g.id === 'horse' && horse == null && pct > 0) { $('#note').textContent = '👆 먼저 말을 골라 주세요!'; $('#note').style.color = 'var(--bad)'; return; }
+    socket.emit('player:bet', { pct, horse: horse ?? 0 });
     buzz(30);
   };
 }
 
 function renderCountdown() {
   const g = game();
-  view.innerHTML = `<div class="center"><div class="muted" style="font-size:20px">${g.emoji} ${esc(g.name)}</div><div class="count" id="cd">${g.cd}</div><div class="muted">${g.id === 't82' ? '0이 되면 시계가 자동으로 시작돼요!' : g.id === 'shake' ? '폰을 꽉 잡으세요!' : '준비!'}</div></div>`;
+  view.innerHTML = `<div class="center"><div class="muted" style="font-size:20px">${g.emoji} ${esc(g.name)}</div><div class="count" id="cd">${g.cd}</div><div class="muted">${g.id === 't82' ? '0이 되면 시계가 자동으로 시작돼요!' : '준비!'}</div></div>`;
   let last = '';
   timers.push(setInterval(() => {
     const left = Math.ceil((goAt - Date.now()) / 1000);
@@ -387,7 +401,7 @@ function playHorse() {
   const mine = b && b.amount ? b.horse : null;
   view.innerHTML = `<div class="center" style="justify-content:flex-start;padding-top:10px">
     <h2>🏇 레이스 중!</h2>
-    <p class="muted">${mine != null ? `내 말 <b style="color:${S.horses[mine].color}">${mine + 1}번 ${esc(S.horses[mine].name)}</b> · 배팅 ${b.amount}점 · 1·2등이면 성공!` : '이번엔 배팅 안 했어요 · 구경해요'}</p>
+    <p class="muted">${mine != null ? `내 말 <b style="color:${S.horses[mine].color}">${mine + 1}번 ${esc(S.horses[mine].name)}</b> · ${b.pct}% 배팅 (${b.amount}점)<br>1등 +100% · 2등 +50% · 3등 −50% · 4등 −100%` : '이번엔 배팅 안 했어요 · 구경해요'}</p>
     <div class="card" style="width:100%;margin-top:12px">${S.horses.map((h, i) => `<div class="mlane ${i === mine ? 'mine' : ''}"><span style="width:70px;color:${h.color}">${i + 1}번 ${esc(h.name)}</span><div class="tr"><i id="mh${i}" style="width:0;background:${h.color}"></i></div><span id="mp${i}" style="width:34px"></span></div>`).join('')}</div>
     <div style="font-size:22px;font-weight:900;color:var(--accent);margin-top:14px;min-height:30px" id="rm"></div></div>`;
 }
@@ -399,41 +413,36 @@ socket.on('race', ({ horses, order, msg }) => {
 });
 
 // ---------- 맥주 흔들기 ----------
-let motionHandler = null;
-function motionOff() { if (motionHandler) { window.removeEventListener('devicemotion', motionHandler); motionHandler = null; } }
 function playShake() {
-  const DUR = 5000;
-  const th = my.threshold || 3200;
-  let energy = 0, boom = false, prev = null, done = false;
-  const t0 = performance.now();
+  const b = my.bet;
+  if (!b || !b.pct) return wait('🙂', '배팅 안 함', '이번 게임은 점수 변동이 없어요 · 큰 화면을 봐 주세요');
   view.innerHTML = `<div class="center" style="justify-content:flex-start;padding-top:6px">
-    <div class="clock" id="st" style="font-size:54px">5.0</div>
-    <div class="beer shaking" id="beer"><div class="liq"></div><div class="foam" id="foam"></div></div>
-    <h2 id="sm">흔들어! 흔들어! 🍺</h2><p class="muted">센서가 안 되면 맥주를 마구 연타!</p></div>`;
-  const bump = (v) => {
-    if (done || boom) return;
-    energy += v;
-    $('#foam').style.height = Math.min(38, (energy / th) * 38) + '%';
-    if (energy >= th) {
-      boom = true; buzz([80, 40, 120]);
-      socket.emit('shake:boom', { energy: Math.round(energy) });
-      $('#beer').classList.remove('shaking');
-      $('#beer').outerHTML = '<div class="boomTxt">💥🍺💥</div>';
-      $('#sm').textContent = '빵!! 터졌다! 성공 🎉';
+    <div class="muted">${b.pct}% 배팅 (${b.amount}점) · 당첨 확률 <b style="color:var(--accent)">${100 - b.pct}%</b></div>
+    <div class="clock" id="st" style="font-size:54px;min-height:64px"></div>
+    <div class="beer" id="beer"><div class="liq"></div><div class="foam" id="foam"></div></div>
+    <h2 id="sm">뚜껑을 따 볼까요?</h2>
+    <button class="btn primary cta" id="open" style="max-width:320px">🍺 뚜껑 따기!</button></div>`;
+  $('#open').onclick = () => { $('#open').disabled = true; buzz(40); socket.emit('shake:open'); };
+  if (my.shake) onShakeResult();
+}
+// 결과는 서버에서 바로 정해지지만 5초 동안 흔들리는 연출 뒤에 공개
+function onShakeResult() {
+  const r = my.shake; if (!r || !$('#beer')) return;
+  if ($('#open')) $('#open').remove();
+  const beer = $('#beer'); beer.classList.add('shaking');
+  $('#sm').textContent = '부글부글… 🫧';
+  const end = Date.now() + (r.waitMs || 0);
+  const tick = setInterval(() => {
+    const left = Math.max(0, end - Date.now());
+    const el = $('#st'); if (el) el.textContent = left ? (left / 1000).toFixed(1) : '';
+    const f = $('#foam'); if (f) f.style.height = Math.min(38, (1 - left / 5000) * 38) + '%';
+    if (!left) {
+      clearInterval(tick);
+      if (r.win) { buzz([80, 40, 120]); beer.outerHTML = '<div class="boomTxt">💥🍺💥</div>'; $('#sm').textContent = '빵!! 당첨 🎉'; }
+      else { beer.classList.remove('shaking'); $('#foam').style.height = '4%'; $('#sm').textContent = '피식… 꽝 😢'; buzz(200); }
     }
-  };
-  motionHandler = (e) => {
-    const a = e.accelerationIncludingGravity || e.acceleration; if (!a || a.x == null) return;
-    if (prev) bump(Math.min(40, Math.abs(a.x - prev.x) + Math.abs(a.y - prev.y) + Math.abs(a.z - prev.z)));
-    prev = { x: a.x, y: a.y, z: a.z };
-  };
-  window.addEventListener('devicemotion', motionHandler);
-  view.addEventListener('pointerdown', () => bump(120));
-  timers.push(setInterval(() => {
-    const left = Math.max(0, DUR - (performance.now() - t0));
-    const el = $('#st'); if (el) el.textContent = (left / 1000).toFixed(1);
-    if (left <= 0 && !done) { done = true; motionOff(); if (!boom) { const b = $('#beer'); if (b) b.classList.remove('shaking'); $('#sm').textContent = '😢 안 터졌어요… 실패'; } }
-  }, 50));
+  }, 50);
+  timers.push(tick);
 }
 
 // ---------- 결과 ----------
@@ -444,8 +453,8 @@ function renderResult() {
   if (!mine) return wait('📺', '큰 화면을 봐 주세요', '');
   if (R.type === 'bet') {
     if (S.hideResults) return wait('🤫', `${g.name} 종료!`, '결과는 마지막에 공개돼요');
-    if (!mine.bet) return wait('🙂', '배팅 안 함', esc(mine.record));
-    return wait(mine.win ? '🎉' : '💸', mine.win ? '성공!' : '실패…', `<div class="rec" style="color:${mine.win ? 'var(--ok)' : 'var(--bad)'}">${mine.pts > 0 ? '+' : ''}${mine.pts}점</div>${esc(mine.record)}<br>내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
+    if (!mine.bet) return wait('🙂', esc(mine.record), `${mine.pts ? `+${mine.pts}점<br>` : '점수 변동 없음<br>'}내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
+    return wait(mine.win ? '🎉' : '💸', mine.win ? (g.id === 'shake' ? '당첨!' : '성공!') : (g.id === 'shake' ? '꽝…' : '아쉬워요…'), `<div class="rec" style="color:${mine.win ? 'var(--ok)' : 'var(--bad)'}">${mine.pts > 0 ? '+' : ''}${mine.pts}점</div>${esc(mine.record)}<br>내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
   }
   wait(g.emoji, `${esc(g.name)} 종료!`, `내 기록<div class="rec">${esc(mine.record)}</div>순위와 점수는 큰 화면에서 발표돼요`);
 }

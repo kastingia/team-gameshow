@@ -1,7 +1,7 @@
 {
   "name": "team-gameshow",
   "version": "1.0.0",
-  "description": "회식용 팀 대항 모바일 게임쇼",
+  "description": "연수원랜드 - 회식용 모바일 게임쇼",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

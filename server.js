@@ -1,4 +1,4 @@
-// 회식 게임쇼 v2 - 서버 (개인전 기본, 팀전 선택 가능)
+// 연수원랜드 - 서버 (개인전 기본, 팀전 선택 가능)
 // Node.js + Express + Socket.io, 방 정보는 메모리에 저장 (서버 재시작 시 초기화)
 const express = require('express');
 const http = require('http');
@@ -39,39 +39,39 @@ const GAMES = [
   { id: 'target', name: '과녁 명중', emoji: '🎯', type: 'skill', limit: 45, cd: 3,
     tagline: '두 번 탭으로 조준하는 3발 사격',
     rules: ['세로선이 좌우로 움직일 때 탭 → 가로 위치 고정', '가로선이 위아래로 움직일 때 탭 → 세로 위치 고정', '3발, 발마다 빨라져요'],
-    scoring: '중심에서 가까운 거리 합계로 순위 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '중심에서 가까운 거리 합계로 순위 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 't82', name: '블라인드 8.2초', emoji: '⏱️', type: 'skill', limit: 25, cd: 5,
     tagline: '3초 뒤 시계가 사라진다',
     rules: ['카운트다운이 끝나면 모두 동시에 시계가 자동으로 시작돼요', '3초가 지나면 숫자가 가려져요', '정확히 8.2초라고 생각될 때 STOP!'],
-    scoring: '8.2초와의 오차가 작은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '8.2초와의 오차가 작은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 'n16', name: '1→16 스피드', emoji: '🔢', type: 'skill', limit: 45, cd: 3,
     tagline: '섞인 숫자판을 1부터 16까지',
     rules: ['4×4 판에 섞인 숫자를 1부터 순서대로 탭', '틀리게 누르면 +1초 벌칙'],
-    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
+  { id: 'shake', name: '맥주 뚜껑 따기', emoji: '🍺', type: 'bet', surprise: true, limit: 25, cd: 3,
+    tagline: '서프라이즈! 적게 걸면 안전하게, 많이 걸면 짜릿하게',
+    rules: ['내 점수의 10~50%를 걸어요', '뚜껑 따기 버튼을 누르면 5초 뒤에 결과가 나와요', '당첨 확률 = 100% − 배팅 비율 (10% 걸면 90%, 50% 걸면 50%)'],
+    scoring: '당첨 +배팅 점수 / 꽝 −배팅 점수 · 이 게임에 불참한 사람은 50점' },
   { id: 'r16', name: '16→1 셔플', emoji: '🌀', type: 'skill', limit: 60, cd: 3,
     tagline: '거꾸로 + 누를 때마다 판이 섞인다',
     rules: ['이번엔 16부터 1까지 거꾸로!', '하나 누를 때마다 남은 숫자가 전부 자리를 바꿔요', '틀리면 +1초 벌칙'],
-    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '걸린 시간(벌칙 포함) 짧은 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 'halli', name: '할리갈리', emoji: '🔔', type: 'halli', limit: 90, cd: 3,
     tagline: 'AI 두 명의 카드 대결, 과일 5개면 종을 쳐라!',
     rules: ['AI 알파와 AI 베타가 번갈아 카드를 뒤집어요', '보이는 두 카드에서 같은 과일이 딱 5개가 되면 🔔 종을 탭!', '아닐 때 치면 -5점 · 총 4번의 종 라운드'],
-    scoring: '라운드마다 빨리 친 순서대로 득점, 헛종 감점 → 합계 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '라운드마다 빨리 친 순서대로 득점, 헛종 감점 → 합계 순 → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 'hoop', name: '움직이는 농구골대', emoji: '🏀', type: 'skill', limit: 30, cd: 3, play: 20,
     tagline: '20초 동안 몇 골?',
     rules: ['골대가 좌우로 움직여요', '공을 위로 쓸어올려 던지기 (옆으로 비스듬히 쓸면 방향 조절)', '넣을 때마다 골대가 빨라져요'],
-    scoring: '골 수 많은 순 (같으면 마지막 골이 빠른 순) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '골 수 많은 순 (같으면 마지막 골이 빠른 순) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 'gugu', name: '구구단 스피드', emoji: '✖️', type: 'skill', limit: 50, cd: 3, play: 45,
     tagline: '10문제를 누가 제일 빨리?',
     rules: ['구구단 문제의 답을 4개 중에서 골라요', '10문제를 맞히면 끝 · 오답은 1개당 +3초', '45초 안에 못 끝내면 남은 문제 1개당 +5초'],
-    scoring: '10문제 푼 시간 짧은 순 (오답 1개당 +3초) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 중간 약 55점 · 꼴찌 10점 · 미제출 0점' },
+    scoring: '10문제 푼 시간 짧은 순 (오답 1개당 +3초) → '+'기록 순위를 정규분포 점수로: 1등 100점 · 꼴찌 60점 · 동점은 높은 점수 · 미참여 50점' },
   { id: 'horse', name: '경마 배팅', emoji: '🏇', type: 'bet', surprise: true, limit: 40, cd: 3,
-    tagline: '서프라이즈! 내 점수를 걸고 말을 고르세요',
-    rules: ['4마리 중 한 마리를 고르고 걸 점수를 정해요', '레이스는 완전히 운! 역전과 이변이 일어나요', '내 말이 1·2등이면 건 만큼 획득, 3·4등이면 건 만큼 잃어요'],
-    scoring: '성공 +배팅 점수 / 실패 −배팅 점수 · 100점 미만이어도 100점까지 걸 수 있어요' },
-  { id: 'shake', name: '맥주 흔들기', emoji: '🍺', type: 'bet', surprise: true, limit: 7, cd: 3, play: 5,
-    tagline: '서프라이즈! 5초 안에 맥주를 터뜨려라',
-    rules: ['먼저 걸 점수를 정해요', '시작하면 5초 동안 폰을 마구 흔들어요 (센서가 없으면 연타)', '맥주마다 터지는 지점이 달라요(운!) · 5초 안에 💥 터지면 성공'],
-    scoring: '성공 +배팅 점수 / 실패 −배팅 점수 · 100점 미만이어도 100점까지 걸 수 있어요' },
+    tagline: '마지막 서프라이즈! 내 점수를 걸고 말을 고르세요',
+    rules: ['4마리 중 한 마리를 고르고, 내 점수의 0~100%(올인)를 걸어요', '레이스는 완전히 운! 역전과 이변이 일어나요', '내 말의 순위에 따라 점수가 달라져요'],
+    scoring: '1등 +100% · 2등 +50% · 3등 −50% · 4등 −100% (배팅 점수 기준) · 0%면 점수 변동 없음' },
 ];
 
 const TEAM_COLORS = ['#ff5a5f', '#2f9bff', '#ffc83d', '#2ecc71', '#a66bff', '#ff8a3d', '#1fd1c1', '#ff6fb5'];
@@ -90,7 +90,7 @@ function createRoom() {
   let code;
   do { code = String(1000 + Math.floor(Math.random() * 9000)); } while (rooms.has(code));
   const room = {
-    code, key: crypto.randomBytes(6).toString('hex'), title: '회식 게임쇼',
+    code, key: crypto.randomBytes(6).toString('hex'), title: '연수원랜드',
     mode: 'solo', teams: makeTeams(4), players: new Map(),
     phase: 'lobby', played: [], cur: null, game: null, hideResults: false, lastResult: null, finalStep: 0,
     draw: { prizes: ['스타벅스 기프티콘', '치킨 기프티콘', '편의점 상품권'], winners: [], excludeWinners: true, last: null },
@@ -122,7 +122,8 @@ function teamTable(room) {
     return { id: t.id, name: t.name, color: t.color, members: mem.length, total: mem.length ? Math.round(mem.reduce((s, p) => s + p.pts, 0) / mem.length) : 0 };
   }).filter((t) => t.members > 0).sort((a, b) => b.total - a.total);
 }
-const maxBet = (p) => Math.max(100, p.pts);
+const BET_RANGE = { shake: [10, 50], horse: [0, 100] }; // 배팅 가능 비율(%)
+const NOSHOW = 50; // 미참여 점수
 
 function publicState(room) {
   const g = room.game;
@@ -142,9 +143,10 @@ function publicState(room) {
       countdownMs: g.goAt ? Math.max(0, g.goAt - Date.now()) : null,
       participants: g.participants,
       submitted: Object.keys(g.subs),
-      bets: def && def.type === 'bet' ? Object.keys(g.bets).length : null,
+      bets: def && def.type === 'bet' ? Object.values(g.bets).filter((b) => b.pct > 0).length : null,
       betHorses: def && def.id === 'horse' ? HORSES.map((h) => Object.values(g.bets).filter((b) => b.horse === h.id).length) : null,
-      booms: def && def.id === 'shake' ? Object.keys(g.booms || {}) : null,
+      reveals: def && def.id === 'shake' ? (g.reveals || {}) : null,
+      opened: def && def.id === 'shake' ? Object.keys(g.shake || {}) : null,
     },
     horses: HORSES,
     fruits: FRUITS,
@@ -254,7 +256,7 @@ function invNorm(p) {
   return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
 }
 // entries: [{pid, key}] (key 낮을수록 좋음) → pid별 {pts, rank}
-// 1등 100점, 꼴찌 10점, 가운데는 정규분포 분위수에 비례 (평균 약 55점, 중간 점수대에 몰림)
+// 1등 100점, 꼴찌 60점, 가운데는 정규분포 분위수에 비례 (평균 약 80점, 중간 점수대에 몰림)
 function normalPoints(entries) {
   const n = entries.length, out = {};
   if (!n) return out;
@@ -263,10 +265,9 @@ function normalPoints(entries) {
   let i = 0;
   while (i < n) {
     let j = i; while (j + 1 < n && Math.abs(sorted[j + 1].key - sorted[i].key) < 1e-9) j++;
-    const avgRank = (i + j) / 2 + 1; // 동점이면 평균 순위
-    const p = (n - avgRank + 0.5) / n;
-    const pts = n === 1 ? 100 : Math.round(55 + (45 * invNorm(p)) / zmax);
-    for (let k = i; k <= j; k++) out[sorted[k].pid] = { pts: clamp(pts, 10, 100), rank: i + 1 };
+    const p = (n - (i + 1) + 0.5) / n; // 동점이면 그중 가장 높은 순위의 점수
+    const pts = n === 1 ? 100 : Math.round(80 + (20 * invNorm(p)) / zmax);
+    for (let k = i; k <= j; k++) out[sorted[k].pid] = { pts: clamp(pts, 60, 100), rank: i + 1 };
     i = j + 1;
   }
   return out;
@@ -365,14 +366,21 @@ function raceTick(room) {
   if (r.order.length === HORSES.length && !r.ending) { r.ending = true; later(room, 1500, () => endGame(room)); }
 }
 
-// ---------------- 맥주 흔들기 ----------------
-function startShake(room) {
-  const g = room.game; g.th = {}; g.booms = {};
-  for (const pid of g.participants) {
-    g.th[pid] = Math.round(rnd(1400, 4000)); // 맥주마다 터지는 지점이 다름 (운 요소)
-    const p = room.players.get(pid);
-    if (p && p.sid) io.to(p.sid).emit('my', { threshold: g.th[pid] });
-  }
+// ---------------- 맥주 뚜껑 따기 ----------------
+// 배팅 비율 x% → 당첨 확률 (100 - x)%. 버튼을 누르면 바로 결과를 정하고 5초 뒤 공개.
+function startShake(room) { const g = room.game; g.shake = {}; g.reveals = {}; }
+function shakeOpen(room, pid) {
+  const g = room.game; const b = g.bets[pid];
+  if (!b || !b.pct || g.shake[pid]) return null;
+  const win = Math.random() * 100 < 100 - b.pct;
+  g.shake[pid] = { win, at: Date.now() };
+  later(room, 5000, () => {
+    if (room.phase !== 'play' || room.game !== g) return;
+    g.reveals[pid] = win; broadcast(room);
+    const bettors = Object.keys(g.bets).filter((x) => g.participants.includes(x) && g.bets[x].pct);
+    if (bettors.every((x) => g.reveals[x] != null)) later(room, 2500, () => endGame(room));
+  });
+  return win;
 }
 
 // ---------------- 종료/정산 ----------------
@@ -391,7 +399,7 @@ function endGame(room) {
 
   if (def.type === 'skill') {
     const np = normalPoints(g.participants.filter((pid) => g.subs[pid]).map((pid) => ({ pid, key: g.subs[pid].key })));
-    for (const pid of g.participants) { const s = g.subs[pid]; add(pid, s ? np[pid].pts : 0, s ? s.record : '미제출'); }
+    for (const pid of g.participants) { const s = g.subs[pid]; add(pid, s ? np[pid].pts : NOSHOW, s ? s.record : '미제출'); }
   } else if (def.id === 'halli') {
     const h = g.h || { pts: {}, falses: {}, rtSum: {} };
     const np = normalPoints(g.participants.map((pid) => ({ pid, key: -(h.pts[pid] || 0) * 10000 + Math.min(9999, (h.rtSum && h.rtSum[pid]) || 9999) })));
@@ -402,20 +410,26 @@ function endGame(room) {
   } else if (def.id === 'horse') {
     const order = g.race ? g.race.order.concat(HORSES.map((x) => x.id).filter((x) => !g.race.order.includes(x))) : [0, 1, 2, 3];
     extra.order = order;
+    const RATE = [1, 0.5, -0.5, -1]; // 1등 +100%, 2등 +50%, 3등 −50%, 4등 −100%
     for (const pid of g.participants) {
-      const b = g.bets[pid];
-      if (!b || !b.amount) { add(pid, 0, '배팅 안 함', { bet: 0 }); continue; }
+      const b = g.bets[pid], p = room.players.get(pid);
+      const amt = b && p ? Math.round((p.pts * b.pct) / 100) : 0;
+      if (!b || !amt) { add(pid, 0, '배팅 안 함', { bet: 0 }); continue; }
       const place = order.indexOf(b.horse) + 1;
-      const win = place <= 2;
-      add(pid, win ? b.amount : -b.amount, `${b.horse + 1}번 ${HORSES[b.horse].name} ${place}등 · ${win ? '성공' : '실패'}`, { bet: b.amount, win });
+      const rate = RATE[place - 1];
+      add(pid, Math.round(amt * rate), `${b.horse + 1}번 ${HORSES[b.horse].name} ${place}등 · ${b.pct}% 배팅 (${rate > 0 ? '+' : ''}${rate * 100}%)`, { bet: amt, win: rate > 0 });
     }
   } else if (def.id === 'shake') {
     for (const pid of g.participants) {
-      const b = g.bets[pid]; const boom = !!(g.booms && g.booms[pid]);
-      const amt = b ? b.amount : 0;
-      add(pid, boom ? amt : -amt, `${boom ? '💥 터짐 · 성공' : '😢 안 터짐 · 실패'}${amt ? '' : ' (배팅 0)'}`, { bet: amt, win: boom });
+      const b = g.bets[pid], p = room.players.get(pid);
+      if (!b || !b.pct || !p) { add(pid, 0, '배팅 안 함', { bet: 0 }); continue; }
+      const res = g.shake[pid] || { win: Math.random() * 100 < 100 - b.pct }; // 버튼을 안 눌렀으면 자동으로 뚜껑 따기
+      const amt = Math.round((p.pts * b.pct) / 100);
+      add(pid, res.win ? amt : -amt, `${b.pct}% 배팅 (당첨확률 ${100 - b.pct}%) · ${res.win ? '💥 당첨' : '😢 꽝'}`, { bet: amt, win: res.win });
     }
   }
+  // 이번 게임에 참여하지 못한 사람(늦게 들어왔거나 연결이 끊긴 사람)은 미참여 점수
+  for (const p of room.players.values()) if (!g.participants.includes(p.pid)) add(p.pid, NOSHOW, '미참여');
   rows.sort((a, b) => b.pts - a.pts);
   let rank = 0, prev = null;
   rows.forEach((r, i) => { if (r.pts !== prev) { rank = i + 1; prev = r.pts; } r.rank = rank; });
@@ -480,21 +494,37 @@ io.on('connection', (socket) => {
       pid = p.pid; p.online = true; p.sid = socket.id;
       cb && cb({ ok: true, joined: true, pid });
       const g = r.game;
-      if (g && g.th && g.th[pid] && r.phase === 'play') socket.emit('my', { threshold: g.th[pid] });
       if (g && g.bets[pid]) socket.emit('my', { bet: g.bets[pid] });
+      if (g && g.shake && g.shake[pid]) socket.emit('my', { shake: { win: g.shake[pid].win, waitMs: Math.max(0, 5000 - (Date.now() - g.shake[pid].at)) } });
+      if (g && g.subs && g.subs[pid]) socket.emit('my', { record: g.subs[pid].record });
       broadcast(r);
     } else { cb && cb({ ok: true, joined: false }); socket.emit('state', publicState(r)); }
   });
 
-  socket.on('player:join', ({ name, team } = {}, cb) => {
+  socket.on('player:join', ({ name, team, force } = {}, cb) => {
     if (!room || role !== 'player') return cb && cb({ ok: false });
-    name = String(name || '').trim().slice(0, 12);
+    name = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 12);
     if (!name) return cb && cb({ ok: false, reason: '이름을 입력해 주세요' });
+    // 같은 이름이 이미 있으면 그 사람으로 이어하기 (재접속·브라우저 변경 대비)
+    const same = [...room.players.values()].find((p) => p.name.replace(/\s+/g, '') === name.replace(/\s+/g, ''));
+    if (same) {
+      if (same.online && !force) return cb && cb({ ok: false, dup: true, reason: `'${same.name}' 님이 이미 접속 중이에요` });
+      const old = same.sid && io.sockets.sockets.get(same.sid);
+      if (old && old.id !== socket.id) old.emit('kicked');
+      pid = same.pid; same.online = true; same.sid = socket.id;
+      cb && cb({ ok: true, pid, rejoined: true });
+      const g = room.game;
+      if (g && g.bets[pid]) socket.emit('my', { bet: g.bets[pid] });
+      if (g && g.shake && g.shake[pid]) socket.emit('my', { shake: { win: g.shake[pid].win, waitMs: 0 } });
+      if (g && g.subs && g.subs[pid]) socket.emit('my', { record: g.subs[pid].record });
+      return broadcast(room);
+    }
     team = Number(team);
     if (!(team >= 0 && team < room.teams.length)) team = autoTeam(room);
     pid = crypto.randomBytes(5).toString('hex');
-    room.players.set(pid, { pid, name, team, online: true, sid: socket.id, pts: 0 });
-    cb && cb({ ok: true, pid }); broadcast(room);
+    // 늦게 들어온 사람: 이미 끝난 게임마다 미참여 점수 50점
+    room.players.set(pid, { pid, name, team, online: true, sid: socket.id, pts: room.played.length * NOSHOW, late: room.played.length });
+    cb && cb({ ok: true, pid, late: room.played.length }); broadcast(room);
   });
 
   socket.on('player:team', ({ team } = {}) => {
@@ -513,11 +543,13 @@ io.on('connection', (socket) => {
     if (g.participants.every((x) => g.subs[x] || !room.players.get(x)?.online)) later(room, 1500, () => endGame(room));
   });
 
-  socket.on('player:bet', ({ amount, horse } = {}) => {
+  socket.on('player:bet', ({ pct: pct0, horse } = {}) => {
     const p = me(); if (!p || room.phase !== 'bet') return;
     const def = GAMES[room.cur]; if (def.type !== 'bet') return;
-    const amt = clamp(Math.round(Number(amount) || 0), 0, maxBet(p));
-    const b = { amount: amt };
+    const [lo, hi] = BET_RANGE[def.id];
+    let pct = clamp(Math.round(Number(pct0) || 0), 0, hi);
+    if (pct && pct < lo) pct = lo;
+    const b = { pct, amount: Math.round((p.pts * pct) / 100) };
     if (def.id === 'horse') { const h = Number(horse); if (!(h >= 0 && h < HORSES.length)) return; b.horse = h; }
     room.game.bets[pid] = b;
     socket.emit('my', { bet: b });
@@ -537,10 +569,11 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('shake:boom', ({ energy } = {}) => {
+  socket.on('shake:open', () => {
     if (!room || !pid || room.phase !== 'play') return;
-    const g = room.game; if (!g.th || !g.participants.includes(pid) || g.booms[pid]) return;
-    if (Number(energy) >= g.th[pid]) { g.booms[pid] = Date.now(); broadcast(room); }
+    const g = room.game; if (!g.shake || !g.participants.includes(pid)) return;
+    const win = shakeOpen(room, pid);
+    if (win != null) { socket.emit('my', { shake: { win, waitMs: 5000 } }); broadcast(room); }
   });
 
   // ----- 진행자 -----
@@ -594,4 +627,4 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`게임쇼 서버 실행 중: http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`연수원랜드 서버 실행 중: http://localhost:${PORT}`));
