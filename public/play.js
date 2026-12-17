@@ -431,6 +431,7 @@ function playGugu() {
 
 // ---------- 경마 (관전) ----------
 function playHorse() {
+  phoneMsg = ''; phoneDone = new Set();
   const b = my.bet;
   const mine = b && b.amount ? b.horse : null;
   view.innerHTML = `<div class="center" style="justify-content:flex-start;padding-top:10px">
@@ -439,11 +440,25 @@ function playHorse() {
     <div class="card" style="width:100%;margin-top:12px">${S.horses.map((h, i) => `<div class="mlane ${i === mine ? 'mine' : ''}"><span style="width:70px;color:${h.color}">${i + 1}번 ${esc(h.name)}</span><div class="tr"><i id="mh${i}" style="width:0;background:${h.color}"></i></div><span id="mp${i}" style="width:34px"></span></div>`).join('')}</div>
     <div style="font-size:22px;font-weight:900;color:var(--accent);margin-top:14px;min-height:30px" id="rm"></div></div>`;
 }
+let phoneMsg = '', phoneDone = new Set();
 socket.on('race', ({ horses, order, msg }) => {
   if (!$('#mh0')) return;
   horses.forEach((h) => { const el = $('#mh' + h.id); if (el) el.style.width = h.pos + '%'; });
-  order.forEach((id, i) => { const el = $('#mp' + id); if (el) el.textContent = `${i + 1}등`; });
-  if (msg) $('#rm').textContent = msg;
+  const b = my.bet, mine = b && b.amount ? b.horse : null;
+  order.forEach((id, i) => {
+    const el = $('#mp' + id); if (el) el.textContent = `${i + 1}등`;
+    if (phoneDone.has(id)) return; phoneDone.add(id);
+    if (id === mine) {
+      const lane = $('#mh' + id); const [x, y] = lane ? FX.center(lane) : [innerWidth / 2, innerHeight / 2];
+      if (i <= 1) { FX.flash('#2ee59d', 500, 0.4); FX.burst(x, y, { n: 90, speed: 11 }); if (i === 0) FX.rain(2500); buzz([60, 40, 160]); FX.floatText(innerWidth / 2, innerHeight * 0.75, i === 0 ? '🏆 1등! +100%' : '🥈 2등! +50%', '#2ee59d', 34); }
+      else { FX.flash('#ff5a5f', 450, 0.3); FX.shake(view, 400, 10); buzz(300); FX.floatText(innerWidth / 2, innerHeight * 0.75, i === 2 ? '😵 3등… −50%' : '💸 4등… −100%', '#ff9fb6', 30); }
+    }
+  });
+  if (msg && msg !== phoneMsg) {
+    phoneMsg = msg; $('#rm').textContent = msg;
+    const id = Number((msg.match(/(\d)번/) || [])[1]) - 1;
+    if (id === mine) { FX.flash(msg.includes('😵') ? '#2f9bff' : '#ff8a3d', 350, 0.35); buzz(msg.includes('😵') ? [200] : [40, 30, 40, 30, 40]); }
+  }
 });
 
 // ---------- 맥주 흔들기 ----------
@@ -465,6 +480,7 @@ function onShakeResult() {
   if ($('#open')) $('#open').remove();
   const beer = $('#beer'); beer.classList.add('shaking');
   $('#sm').textContent = '부글부글… 🫧';
+  if ((r.waitMs || 0) > 300) FX.bubbles(true);
   const end = Date.now() + (r.waitMs || 0);
   const tick = setInterval(() => {
     const left = Math.max(0, end - Date.now());
@@ -472,8 +488,15 @@ function onShakeResult() {
     const f = $('#foam'); if (f) f.style.height = Math.min(38, (1 - left / 5000) * 38) + '%';
     if (!left) {
       clearInterval(tick);
-      if (r.win) { buzz([80, 40, 120]); beer.outerHTML = '<div class="boomTxt">💥🍺💥</div>'; $('#sm').textContent = '빵!! 당첨 🎉'; }
-      else { beer.classList.remove('shaking'); $('#foam').style.height = '4%'; $('#sm').textContent = '피식… 꽝 😢'; buzz(200); }
+      FX.bubbles(false);
+      const [bx, by] = FX.center(beer);
+      if (r.win) {
+        buzz([80, 40, 120, 40, 200]); beer.outerHTML = '<div class="boomTxt">💥🍺💥</div>'; $('#sm').textContent = '빵!! 당첨 🎉';
+        FX.flash('#ffd34d', 500, 0.5); FX.foam(bx, by - 40, 90); FX.burst(bx, by, { n: 80, speed: 11 }); FX.rain(2500);
+      } else {
+        beer.classList.remove('shaking'); $('#foam').style.height = '4%'; $('#sm').textContent = '피식… 꽝 😢'; buzz(300);
+        FX.flash('#ff5a5f', 450, 0.35); FX.puff(bx, by - 60, 24); FX.shake(view, 500, 12);
+      }
     }
   }, 50);
   timers.push(tick);
@@ -488,6 +511,7 @@ function renderResult() {
   if (R.type === 'bet') {
     if (S.hideResults) return wait('🤫', `${g.name} 종료!`, '결과는 마지막에 공개돼요');
     if (!mine.bet) return wait('🙂', esc(mine.record), `${mine.pts ? `+${mine.pts}점<br>` : '점수 변동 없음<br>'}내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
+    if (mine.win) setTimeout(() => FX.burst(innerWidth / 2, innerHeight * 0.35, { n: 70 }), 300);
     return wait(mine.win ? '🎉' : '💸', mine.win ? (g.id === 'shake' ? '당첨!' : '성공!') : (g.id === 'shake' ? '꽝…' : '아쉬워요…'), `<div class="rec" style="color:${mine.win ? 'var(--ok)' : 'var(--bad)'}">${mine.pts > 0 ? '+' : ''}${mine.pts}점</div>${esc(mine.record)}<br>내 점수 <b style="color:var(--text)">${m.pts}점</b>`);
   }
   wait(g.emoji, `${esc(g.name)} 종료!`, `내 기록<div class="rec">${esc(mine.record)}</div>순위와 점수는 큰 화면에서 발표돼요`);
@@ -501,8 +525,12 @@ function renderFinal() {
     return idx === 0 ? wait('🏆', '우리 팀 우승!!', '축하합니다 🎉') : wait('👏', `우리 팀 최종 ${idx + 1}위`, '수고하셨어요!');
   }
   const idx = F.list.findIndex((p) => p.pid === pid);
-  if (idx >= 0 && idx >= n - step) return idx === 0 ? wait('🏆', '최종 우승!!', `${m.pts}점 · 축하합니다 🎉`) : wait('👏', `최종 ${F.list[idx].rank}위!`, `${m.pts}점 · 축하합니다`);
-  if (step > n) return wait('👏', `최종 ${m.rank}위`, `${m.pts}점 · 수고하셨어요!`);
+  if (idx >= 0 && idx >= n - step) {
+    if (idx === 0) { setTimeout(() => { FX.rain(4000); FX.flash('#ffd34d', 600, 0.5); }, 200); return wait('🏆', '최종 우승!!', `${m.pts}점 · 축하합니다 🎉`); }
+    setTimeout(() => FX.burst(innerWidth / 2, innerHeight * 0.35, { n: 60 }), 200);
+    return wait('👏', `최종 ${F.list[idx].rank}위!`, `${m.pts}점 · 축하합니다`);
+  }
+  if (step >= n) return wait('👏', '수고하셨어요!', 'TOP 5 발표가 끝났어요 · 함께해 주셔서 감사해요');
   wait('🥁', '최종 발표 중…', '두구두구… 큰 화면을 봐 주세요!');
 }
 const drawSeen = {};

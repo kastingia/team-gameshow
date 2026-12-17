@@ -40,7 +40,20 @@ const sfx = {
   fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.25, i * 0.14)),
   reveal: () => { tone(392, 0.15, 'triangle', 0.2); tone(587, 0.3, 'triangle', 0.2, 0.12); },
   roll: () => tone(300 + Math.random() * 500, 0.05, 'square', 0.06),
+  gun: () => { noise(0.25, 0.5); tone(120, 0.2, 'sawtooth', 0.2); },
+  cheer: () => { noise(1.2, 0.18, 900); [523, 659, 784].forEach((f, i) => tone(f, 0.25, 'triangle', 0.15, 0.1 + i * 0.08)); },
+  drum: () => { for (let i = 0; i < 10; i++) tone(110 + (i % 2) * 20, 0.06, 'triangle', 0.12, i * 0.05); },
+  fizz: () => { noise(0.5, 0.12, 3000); tone(220, 0.4, 'sine', 0.12); tone(160, 0.4, 'sine', 0.1, 0.2); },
 };
+// 효과음용 잡음 (출발 총소리·환호·김빠짐)
+function noise(dur, vol, hp = 200) {
+  if (muted || !actx) return;
+  const n = actx.sampleRate * dur, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = buf; f.type = 'highpass'; f.frequency.value = hp; g.gain.value = vol;
+  src.connect(f).connect(g).connect(actx.destination); src.start();
+}
 $('#unlock').onclick = () => { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} $('#unlock').remove(); };
 const toggleMute = () => { muted = !muted; $('#soundBtn').textContent = muted ? '🔇' : '🔊'; };
 const toggleFs = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); };
@@ -89,13 +102,15 @@ socket.on('state', (s) => {
   if (!prev) rememberRoom(s.title);
   $('#hideLbl').textContent = s.hideResults ? '숨김 (최종 우승만 발표)' : '공개';
   if (prev) {
-    if (prev.phase !== s.phase) { if (s.phase === 'play') sfx.go(); if (s.phase === 'result') sfx.fanfare(); if (s.phase === 'intro' || s.phase === 'bet') sfx.ding(); }
+    if (prev.phase !== s.phase) {
+      if (s.phase === 'play') sfx.go(); if (s.phase === 'intro' || s.phase === 'bet') sfx.ding();
+      if (s.phase === 'intro' && s.games[s.cur]?.surprise) { FX.flash('#ffd34d', 700, 0.6); sfx.cheer(); }
+    }
     if (s.phase === 'final' && prev.finalStep !== s.finalStep) {
-      if (s.final && s.finalStep === s.final.list.length) { sfx.fanfare(); confetti(); } else sfx.reveal();
+      if (s.final && s.finalStep === s.final.list.length) { sfx.fanfare(); sfx.cheer(); FX.flash('#ffd34d', 600, 0.5); FX.rain(5000); confetti(); } else sfx.drum();
     }
     if (s.phase === 'play' && prev.game && s.game) {
       if (s.game.submitted.length > prev.game.submitted.length) sfx.tick();
-      if (s.game.reveals && prev.game.reveals && Object.keys(s.game.reveals).length > Object.keys(prev.game.reveals).length) sfx.boom();
     }
   }
   render();
@@ -114,7 +129,7 @@ function render() {
   if (!S) return;
   const view = S.phase + ':' + S.cur;
   const same = view === lastView; lastView = view;
-  if (!same) stopLoops();
+  if (!same) { stopLoops(); FX.bubbles(false); stage.classList.remove('surStage'); }
   $('#nextBtn').style.visibility = S.phase === 'countdown' ? 'hidden' : 'visible';
   $('#nextBtn').textContent = ({ lobby: '게임 시작 ▶', board: '다음 게임 ▶', intro: curGame()?.type === 'bet' ? '배팅 받기 ▶' : '시작 ▶', bet: '배팅 마감 · 시작 ▶', play: '지금 종료 ■', result: '다음 ▶', standings: '다음 ▶', final: '다음 공개 ▶', draw: '추첨! 🎁' })[S.phase] || '다음 ▶';
   switch (S.phase) {
@@ -193,11 +208,13 @@ function renderIntro() {
   </div>
   <div class="demoPhone pop"><div class="demoTag">▶ 플레이 방법</div><canvas id="demo"></canvas></div></div>`;
   if (window.GameDemo) GameDemo.mount($('#demo'), g.id);
+  if (g.surprise) stage.classList.add('surStage');
 }
 
 // ---------- 배팅 ----------
 function renderBet() {
   const g = curGame();
+  stage.classList.add('surStage');
   stage.innerHTML = `<div class="center">
     <div class="surBadge">💰 배팅 타임</div>
     <h2 class="big" style="margin-top:14px">${g.emoji} 폰에서 ${g.id === 'horse' ? '말을 고르고 ' : ''}점수를 거세요!</h2>
@@ -253,14 +270,21 @@ function renderPlay() {
     stage.innerHTML = `${head(g)}<div class="raceMsg" id="rmsg">출발!</div>
       <div class="track">${S.horses.map((h, i) => `
         <div class="lane" style="border-color:${h.color}"><span class="name" style="color:${h.color}">${i + 1}번 ${esc(h.name)} · ${S.game.betHorses ? S.game.betHorses[i] : 0}명</span><div class="finish"></div><span class="horse" id="h${i}">🏇</span><span class="place" id="pl${i}"></span></div>`).join('')}</div>`;
-    raceShown = [];
+    raceShown = []; raceTick = 0; lastMsg = '';
+    stage.classList.add('surStage');
+    stage.querySelectorAll('.lane').forEach((l) => l.classList.add('run'));
+    const tr = $('.track'); tr.insertAdjacentHTML('beforeend', '<span class="crown" id="crown">👑</span>');
+    sfx.gun(); FX.flash('#fff', 300, 0.7);
+    const [cx, cy] = FX.center(stage); FX.floatText(cx, cy, '🏁 출발!', '#ffd34d', 90);
     startTimer(g.limit * 1000);
     return;
   }
   if (g.id === 'shake') {
-    stage.innerHTML = `${head(g)}<div class="center" style="height:auto;margin-top:10px"><div style="font-size:90px">🍺</div><h2 class="big" style="font-size:46px">폰에서 뚜껑을 따세요!</h2>
-      <p class="sub">누르고 5초 뒤 공개 · 💥 당첨 <b id="wN" style="color:var(--ok)">0</b> · 😢 꽝 <b id="lN" style="color:var(--bad)">0</b> · 대기 <b id="oN">0</b></p>
+    stage.innerHTML = `${head(g)}<div class="center" style="height:auto;margin-top:6px"><div class="bigBeer" id="bigBeer">🍺</div><h2 class="big" style="font-size:46px">폰에서 뚜껑을 따세요!</h2>
+      <div class="sum3" style="margin-top:12px"><div class="b">💥 당첨<b id="wN" style="color:var(--ok)">0</b></div><div class="b">😢 꽝<b id="lN" style="color:var(--bad)">0</b></div><div class="b">🫧 부글부글<b id="oN">0</b></div></div>
       <div class="boomGrid" id="bg"></div></div>`;
+    stage.classList.add('surStage'); FX.bubbles(true);
+    shakeSeen = new Set(Object.keys(S.game.reveals || {}));
     startTimer(g.limit * 1000);
     updatePlay();
     return;
@@ -279,9 +303,22 @@ function updatePlay() {
     $('#oN').textContent = [...opened].filter((pid) => rv[pid] == null).length;
     $('#bg').innerHTML = S.game.participants.map((pid) => {
       const p = P(pid); if (!p) return '';
-      const st = rv[pid] === true ? ['boom', '💥'] : rv[pid] === false ? ['', '😢'] : opened.has(pid) ? ['', '🫧'] : ['', '🍺'];
-      return `<span class="chip ${st[0]}" style="${rv[pid] === false ? 'opacity:.5' : ''}">${st[1]} ${esc(p.name)}</span>`;
+      const st = rv[pid] === true ? ['boom', '💥'] : rv[pid] === false ? ['lose', '😢'] : opened.has(pid) ? ['wobble', '🫧'] : ['', '🍺'];
+      return `<span class="chip ${st[0]}" data-pid="${pid}">${st[1]} ${esc(p.name)}</span>`;
     }).join('');
+    if ([...opened].some((pid) => rv[pid] == null)) { const b = $('#bigBeer'); if (b) b.classList.add('fast'); }
+    // 새로 공개된 결과마다 이펙트
+    let k = 0;
+    for (const [pid, win] of Object.entries(rv)) {
+      if (shakeSeen.has(pid)) continue; shakeSeen.add(pid);
+      const el = stage.querySelector(`[data-pid="${pid}"]`); if (!el) continue;
+      const [x, y] = FX.center(el); const name = P(pid)?.name || ''; let kk = k;
+      setTimeout(() => {
+        const ty = y - 40 - (kk % 3) * 48; // 여러 명이 동시에 공개돼도 글자가 겹치지 않게
+        if (win) { FX.foam(x, y, 70); FX.burst(x, y, { n: 60, speed: 11 }); FX.floatText(x, ty, `💥 ${name} 당첨!`, '#ffd34d', 36); FX.flash('#ffd34d', 300, 0.25); sfx.boom(); sfx.cheer(); FX.shake($('#bigBeer'), 500, 14); }
+        else { FX.puff(x, y); FX.floatText(x, ty, `😢 ${name} 꽝`, '#9aa1d4', 30); FX.shake(el, 400, 8); sfx.fizz(); }
+      }, k++ * 320);
+    }
     return;
   }
   if (g.type !== 'skill') return;
@@ -311,15 +348,36 @@ socket.on('halli', (m) => {
 });
 
 // 경마
-let raceShown = [];
+let raceShown = [], raceTick = 0, lastMsg = '', shakeSeen = new Set();
 socket.on('race', ({ horses, order, msg }) => {
   if (!S || S.phase !== 'play' || curGame()?.id !== 'horse') return;
-  horses.forEach((h) => { const el = document.getElementById('h' + h.id); if (el) el.style.left = `calc(4% + ${h.pos / 100} * (100% - 4% - 90px))`; });
-  const m = $('#rmsg'); if (m && msg && m.textContent !== msg) { m.textContent = msg; m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop'); sfx.tick(); }
+  raceTick++;
+  horses.forEach((h) => {
+    const el = document.getElementById('h' + h.id); if (!el) return;
+    el.style.left = `calc(4% + ${h.pos / 100} * (100% - 4% - 90px))`;
+    if (h.pos < 100 && raceTick % 2 === 0) { const r = el.getBoundingClientRect(); FX.dust(r.left + r.width * 0.15, r.top + r.height * 0.8); }
+  });
+  // 선두 말 머리 위 왕관
+  const lead = [...horses].sort((a, b) => b.pos - a.pos)[0];
+  const cr = $('#crown'), le = lead && document.getElementById('h' + lead.id);
+  if (cr && le) { const tr = $('.track').getBoundingClientRect(), r = le.getBoundingClientRect(); cr.style.left = r.left - tr.left + r.width / 2 + 'px'; cr.style.top = r.top - tr.top - 14 + 'px'; }
+  // 이벤트 (폭주·비틀·추격)
+  const m = $('#rmsg');
+  if (m && msg && msg !== lastMsg) {
+    lastMsg = msg; m.textContent = msg; m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop');
+    const id = Number((msg.match(/(\d)번/) || [])[1]) - 1;
+    const col = msg.includes('🔥') ? '#ff8a3d' : msg.includes('😵') ? '#2f9bff' : '#a66bff';
+    FX.flash(col, 400, 0.3); sfx.tick();
+    const lane = document.getElementById('h' + id)?.parentElement;
+    if (lane) { FX.shake(lane, 500, 8); const [x, y] = FX.center(document.getElementById('h' + id)); FX.burst(x, y, { n: 30, speed: 7, colors: [col, '#fff'], shape: 'spark', g: 0.05, life: 40 }); }
+  }
   order.forEach((id, i) => {
     if (raceShown.includes(id)) return; raceShown.push(id);
     const pl = document.getElementById('pl' + id); if (pl) pl.textContent = `${i + 1}등`;
-    i === 0 ? sfx.fanfare() : sfx.ding();
+    const lane = document.getElementById('h' + id)?.parentElement;
+    if (lane) { const r = lane.getBoundingClientRect(); FX.burst(r.right - 60, r.top + r.height / 2, { n: i === 0 ? 120 : 40, speed: i === 0 ? 14 : 8 }); }
+    if (i === 0) { sfx.fanfare(); sfx.cheer(); FX.flash('#ffd34d', 500, 0.45); FX.rain(2200); const [cx, cy] = FX.center(stage); FX.floatText(cx, cy, `🏆 ${id + 1}번 ${S.horses[id].name} 1등!`, '#ffd34d', 70); }
+    else sfx.ding();
   });
 });
 
@@ -333,48 +391,62 @@ function bars(rows, valKey, max) {
 }
 const growBars = () => requestAnimationFrame(() => requestAnimationFrame(() => stage.querySelectorAll('.fill').forEach((f) => { f.style.width = f.dataset.w + '%'; })));
 
+// TOP 5를 5위부터 1위까지 차례로 공개
+const T5_STEP = 650;
+function top5Html(rows) {
+  const list = rows.slice(0, 5), n = list.length;
+  return `<div class="top5">${list.map((r, i) => `<div class="t5 ${i === 0 ? 'first' : ''}" style="animation-delay:${(n - 1 - i) * T5_STEP + 300}ms">
+    <span class="r">${medal(r.rank)}${r.rank > 3 ? '위' : ''}</span>${r.dot || ''}<span style="color:${r.color || 'inherit'}">${esc(r.name)}</span>
+    <span class="rec">${esc(r.sub || '')}</span><span class="p" style="color:${r.mainColor || 'var(--text)'}">${r.main}</span></div>`).join('') || '<div class="muted" style="text-align:center">기록이 없어요</div>'}</div>`;
+}
+function top5Fx(n, big) {
+  for (let k = 0; k < n; k++) loops.push(setTimeout(() => (k === n - 1 ? null : sfx.reveal()), k * T5_STEP + 300));
+  loops.push(setTimeout(() => {
+    const el = stage.querySelector('.t5.first'); if (!el) return;
+    const [x, y] = FX.center(el); FX.burst(x, y, { n: big ? 140 : 80, speed: big ? 14 : 10 }); sfx.fanfare();
+    if (big) FX.rain(2000);
+  }, (n - 1) * T5_STEP + 600));
+}
 function renderResult() {
   const g = curGame(), R = S.result;
   if (S.hideResults) { stage.innerHTML = `<div class="center"><div style="font-size:100px">🤫</div><h2 class="big">${esc(g.name)} 종료!</h2><p class="sub">결과는 마지막 최종 발표에서 공개됩니다</p></div>`; return; }
   if (R.type === 'bet') return renderBetResult(g, R);
-  const top = R.players.slice(0, 12);
-  const list = `<div class="plist ${top.length > 6 ? 'lb' : ''}">${top.map((p, i) => `
-    <div class="prow" style="animation-delay:${200 + i * 70}ms"><span class="rk">${medal(p.rank)}</span>${dotFor(p)}<span>${esc(p.name)}</span><span class="rec">${esc(p.record)} <span class="pts plus">+${p.pts}</span></span></div>`).join('') || '<div class="muted">기록이 없어요</div>'}</div>`;
+  const rows = R.players.filter((p) => p.record !== '미참여' && p.record !== '미제출').map((p) => ({ name: p.name, rank: p.rank, dot: dotFor(p), sub: p.record, main: `+${p.pts}`, mainColor: 'var(--ok)' }));
+  const n = Math.min(5, rows.length);
   if (solo()) {
-    stage.innerHTML = `<div style="max-width:1300px;margin:0 auto"><h2 class="big" style="font-size:44px;margin-bottom:16px">${g.emoji} ${esc(g.name)} 결과</h2>${list}</div>`;
+    stage.innerHTML = `<div class="center" style="justify-content:flex-start"><h2 class="big" style="font-size:46px">${g.emoji} ${esc(g.name)} · TOP 5</h2>${top5Html(rows)}</div>`;
   } else {
-    stage.innerHTML = `<div class="res"><div><h3>${g.emoji} ${esc(g.name)} · 팀 결과 <span class="muted" style="font-size:16px">(팀원 평균 획득 점수)</span></h3>${bars(R.teams, 'score', 100)}</div><div><h3>⭐ 개인 TOP</h3>${list}</div></div>`;
+    stage.innerHTML = `<div class="res"><div><h3>${g.emoji} ${esc(g.name)} · 팀 결과 <span class="muted" style="font-size:16px">(팀원 평균 획득 점수)</span></h3>${bars(R.teams, 'score', 100)}</div><div><h3>⭐ 개인 TOP 5</h3>${top5Html(rows)}</div></div>`;
     growBars();
   }
+  top5Fx(n, false);
 }
 function renderBetResult(g, R) {
   const bettors = R.players.filter((p) => p.bet > 0);
-  const nobet = R.players.filter((p) => !(p.bet > 0) && p.record === '배팅 안 함').length;
-  const noshow = R.players.filter((p) => p.record === '미참여').length;
   const wins = bettors.filter((p) => p.win), loses = bettors.filter((p) => !p.win);
-  const best = [...bettors].sort((a, b) => b.pts - a.pts)[0], worst = [...bettors].sort((a, b) => a.pts - b.pts)[0];
-  const orderTxt = R.order ? `<p class="sub" style="margin-bottom:10px">🏁 ${R.order.map((id, i) => `${i + 1}등 <b style="color:${S.horses[id].color}">${id + 1}번 ${esc(S.horses[id].name)}</b>`).join(' · ')}</p>` : '';
-  const rows = [...bettors].sort((a, b) => b.pts - a.pts).slice(0, 12);
-  stage.innerHTML = `<div style="max-width:1300px;margin:0 auto;text-align:center">
+  const worst = [...bettors].sort((a, b) => a.pts - b.pts)[0];
+  const orderTxt = R.order ? `<p class="sub" style="margin-bottom:6px">🏁 ${R.order.map((id, i) => `${i + 1}등 <b style="color:${S.horses[id].color}">${id + 1}번 ${esc(S.horses[id].name)}</b>`).join(' · ')}</p>` : '';
+  const rows = [...bettors].sort((a, b) => b.pts - a.pts).map((p, i) => ({ name: p.name, rank: i + 1, dot: dotFor(p), sub: p.record, main: signed(p.pts), mainColor: p.pts >= 0 ? 'var(--ok)' : 'var(--bad)' }));
+  stage.innerHTML = `<div class="center" style="justify-content:flex-start">
     <h2 class="big" style="font-size:44px">${g.emoji} ${esc(g.name)} 결과</h2>${orderTxt}
     <div class="sum3"><div class="b">🎉 성공<b style="color:var(--ok)">${wins.length}명</b></div><div class="b">💸 실패<b style="color:var(--bad)">${loses.length}명</b></div>
-      ${best && best.pts > 0 ? `<div class="b">🚀 최대 획득<b>${esc(best.name)} +${best.pts}</b></div>` : ''}
-      ${worst && worst.pts < 0 ? `<div class="b">😱 최대 손실<b>${esc(worst.name)} ${worst.pts}</b></div>` : ''}
-      ${nobet ? `<div class="b">🙂 배팅 안 함<b>${nobet}명</b></div>` : ''}${noshow ? `<div class="b">🚪 불참 +50<b>${noshow}명</b></div>` : ''}</div>
-    <div class="plist ${rows.length > 6 ? 'lb' : ''}" style="text-align:left">${rows.map((p, i) => `
-      <div class="prow" style="animation-delay:${200 + i * 70}ms"><span>${p.win ? '✅' : p.pts === 0 ? '➖' : '❌'}</span>${dotFor(p)}<span>${esc(p.name)}</span><span class="rec"><span class="muted" style="font-weight:600">${esc(p.record)}</span> <span class="pts ${p.pts >= 0 ? 'plus' : 'minus'}">${signed(p.pts)}</span></span></div>`).join('') || '<div class="muted">배팅한 사람이 없어요</div>'}</div></div>`;
+      ${worst && worst.pts < 0 ? `<div class="b">😱 최대 손실<b>${esc(worst.name)} ${worst.pts}</b></div>` : ''}</div>
+    <h3 style="font-size:24px;margin-top:4px">💰 이번 판 많이 딴 TOP 5</h3>${top5Html(rows)}</div>`;
+  stage.classList.add('surStage');
+  top5Fx(Math.min(5, rows.length), true);
 }
 
 function renderStandings() {
   if (solo()) {
-    const rows = [...S.players].sort((a, b) => b.pts - a.pts).slice(0, 12).map((p) => ({ name: p.name, pts: p.pts, rank: p.rank }));
-    stage.innerHTML = `<div style="max-width:1100px;margin:0 auto"><h2 class="big" style="font-size:42px;margin-bottom:4px">📊 전체 순위 <span class="muted" style="font-size:22px">TOP ${rows.length}</span></h2>
-      <p class="sub" style="margin-bottom:14px">${S.played.length} / ${S.games.length} 게임 진행 · 서프라이즈 게임에서 뒤집힐 수 있어요!</p>${bars(rows, 'pts')}</div>`;
+    const rows = [...S.players].sort((a, b) => b.pts - a.pts).map((p) => ({ name: p.name, rank: p.rank, main: `${p.pts}점`, sub: '' }));
+    stage.innerHTML = `<div class="center" style="justify-content:flex-start"><h2 class="big" style="font-size:44px">📊 전체 순위 TOP 5</h2>
+      <p class="sub" style="margin-bottom:6px">${S.played.length} / ${S.games.length} 게임 진행 · 서프라이즈 게임에서 뒤집힐 수 있어요!</p>${top5Html(rows)}</div>`;
+    top5Fx(Math.min(5, rows.length), false);
   } else {
     const rows = S.teamTable.map((t, i) => ({ ...t, rank: i + 1 }));
     stage.innerHTML = `<div style="max-width:1100px;margin:0 auto"><h2 class="big" style="font-size:42px;margin-bottom:4px">📊 팀 순위</h2><p class="sub" style="margin-bottom:18px">팀원 누적 점수 평균 · ${S.played.length} / ${S.games.length} 게임</p>${bars(rows, 'total')}</div>`;
+    growBars();
   }
-  growBars();
 }
 
 // ---------- 최종 발표 ----------
@@ -383,19 +455,14 @@ function renderFinal() {
   if (step > n) {
     if (F.mode === 'team') {
       stage.innerHTML = `<div class="center"><h2 class="big">🌟 개인 MVP</h2><div class="mvp">${F.mvp.map((m, i) => `<div class="m" style="animation-delay:${i * 200}ms"><div class="e">${['🥇', '🥈', '🥉'][i]}</div><div class="n">${esc(m.name)}</div><div class="muted">${esc(teamOf(m.team).name)} · ${m.pts}점</div></div>`).join('')}</div><p class="sub" style="margin-top:30px">메뉴(☰) → 행운권 추첨으로 이어가세요 🎁</p></div>`;
-    } else {
-      const all = F.all.slice(0, 24);
-      stage.innerHTML = `<div style="max-width:1300px;margin:0 auto"><h2 class="big" style="font-size:42px;margin-bottom:14px">📋 최종 전체 순위</h2>
-        <div class="plist lb">${all.map((p, i) => `<div class="prow" style="animation-delay:${i * 40}ms"><span class="rk">${medal(p.rank)}</span><span>${esc(p.name)}</span><span class="rec">${p.pts}점</span></div>`).join('')}</div>
-        <p class="sub" style="margin-top:16px;text-align:center">메뉴(☰) → 행운권 추첨으로 이어가세요 🎁</p></div>`;
     }
     return;
   }
   const from = n - step;
   const winner = step === n ? F.list[0] : null;
   stage.innerHTML = `<div class="center">
-    <h2 class="big">${winner ? `🏆 우승 <span style="color:${winner.color || 'var(--accent)'}">${esc(winner.name)}</span>!` : `🏆 최종 발표 ${F.mode === 'solo' ? 'TOP ' + n : ''}`}</h2>
-    <p class="sub">${step === 0 ? 'Space를 누를 때마다 아래 순위부터 한 명씩 공개합니다' : winner ? `축하합니다! Space: ${F.mode === 'team' ? '개인 MVP' : '전체 순위'}` : '두구두구두구…'}</p>
+    <h2 class="big ${winner ? 'pop' : ''}">${winner ? `🏆 우승 <span style="color:${winner.color || 'var(--accent)'}">${esc(winner.name)}</span>!` : `🏆 최종 발표 ${F.mode === 'solo' ? 'TOP ' + n : ''}`}</h2>
+    <p class="sub">${step === 0 ? 'Space를 누를 때마다 5위부터 한 명씩 공개합니다' : winner ? (F.mode === 'team' ? '축하합니다! Space: 개인 MVP' : '축하합니다! 🎉 메뉴(☰) → 행운권 추첨으로 이어가세요') : '두구두구두구…'}</p>
     <div class="finalList">${F.list.map((t, i) => {
       const shown = i >= from;
       return `<div class="frow ${shown ? 'show' : 'hidden'} ${shown && i === 0 ? 'first' : ''}"><span class="r">${shown ? medal(t.rank) + (t.rank > 3 ? '위' : '') : '?'}</span>

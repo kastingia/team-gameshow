@@ -127,6 +127,28 @@
   .modal img{width:260px;background:#fff;border-radius:12px;padding:8px;margin:14px 0}
   #unlock{position:fixed;inset:0;background:rgba(5,6,15,.85);display:flex;align-items:center;justify-content:center;z-index:100;font-size:24px;font-weight:800;cursor:pointer;text-align:center;line-height:1.6}
   #confetti{position:fixed;inset:0;pointer-events:none;z-index:40}
+
+  /* 서프라이즈 이펙트 · TOP 5 */
+  #stage{isolation:isolate}
+  .surStage::before{content:'';position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;margin:-110vmax 0 0 -110vmax;background:repeating-conic-gradient(from 0deg,rgba(255,211,77,.08) 0 9deg,transparent 9deg 18deg);animation:spinBg 24s linear infinite;z-index:-1;pointer-events:none}
+  @keyframes spinBg{to{transform:rotate(360deg)}}
+  .lane.run{animation:turf .45s linear infinite}
+  @keyframes turf{from{background-position:0 0}to{background-position:-120px 0}}
+  .track{position:relative}
+  .crown{position:absolute;font-size:30px;transform:translateX(-50%);z-index:5;transition:left .12s linear,top .12s linear;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+  .chip.wobble{animation:wob .22s infinite;border-color:var(--accent)}
+  .chip.lose{opacity:.45;filter:grayscale(1)}
+  @keyframes wob{0%,100%{transform:rotate(-4deg) scale(1.03)}50%{transform:rotate(4deg) scale(1.03)}}
+  .bigBeer{font-size:120px;line-height:1;animation:wob .9s infinite}
+  .bigBeer.fast{animation-duration:.18s}
+  .top5{width:min(1000px,100%);margin:14px auto 0;display:flex;flex-direction:column;gap:12px}
+  .t5{display:flex;align-items:center;gap:16px;padding:14px 26px;border-radius:18px;background:var(--bg2);border:1px solid var(--line);font-size:26px;font-weight:800;opacity:0;animation:t5in .55s cubic-bezier(.2,1.4,.4,1) forwards}
+  .t5 .r{width:74px;font-size:30px}
+  .t5 .rec{margin-left:auto;color:var(--muted);font-weight:700;font-size:19px}
+  .t5 .p{min-width:110px;text-align:right;font-variant-numeric:tabular-nums}
+  .t5.first{background:linear-gradient(90deg,#4a3a00,#2a2200);border-color:var(--accent);font-size:34px;padding:20px 28px;box-shadow:0 0 40px rgba(255,211,77,.3)}
+  @keyframes t5in{from{opacity:0;transform:translateX(-70px) scale(.9)}to{opacity:1;transform:none}}
+  .res .top5 .t5{font-size:20px;padding:10px 16px}.res .top5 .t5.first{font-size:24px}
   /* 소개 영상 */
   .introWrap{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center;height:100%;max-width:1400px;margin:0 auto}
   .demoPhone{position:relative;background:#0b0d1f;border:12px solid #2b2f55;border-radius:40px;padding:6px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
@@ -220,6 +242,7 @@
 <canvas id="confetti"></canvas>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/fx.js"></script>
 <script src="/demo.js"></script>
 <script src="/host.js"></script>
 </body>

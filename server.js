@@ -508,7 +508,8 @@ function finalData(room) {
   const all = ranking(room);
   return { mode: 'solo', list: all.slice(0, 5).map((p) => ({ rank: p.rank, name: p.name, pts: p.pts, pid: p.pid })), all: all.map((p) => ({ rank: p.rank, name: p.name, pts: p.pts, pid: p.pid })) };
 }
-const finalSteps = (room) => finalData(room).list.length + 1;
+// 개인전: 5위→1위 공개로 끝 / 팀전: 팀 순위 공개 후 개인 MVP 한 단계 더
+const finalSteps = (room) => { const f = finalData(room); return f.list.length + (f.mode === 'team' ? 1 : 0); };
 
 function doDraw(room) {
   const d = room.draw;
