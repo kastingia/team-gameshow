@@ -9,9 +9,14 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000 });
+const io = new Server(server, {
+  pingInterval: 10000, pingTimeout: 25000,
+  // 잠깐 끊겼다 다시 붙으면(2분 이내) 놓친 메시지까지 복구
+  connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: true },
+});
 const PUB = path.join(__dirname, 'public');
 
+app.use(express.json({ limit: '300kb' }));
 app.use(express.static(PUB, { extensions: ['html'] }));
 app.get('/host/:code', (req, res) => res.sendFile(path.join(PUB, 'host.html')));
 app.get('/play/:code', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
@@ -32,6 +37,20 @@ app.get('/qr/:kind/:code.png', async (req, res) => {
   try { res.type('png').send(await QRCode.toBuffer(url, { width: 640, margin: 1 })); } catch (e) { res.status(500).end(); }
 });
 app.post('/api/rooms', (req, res) => { const r = createRoom(); res.json({ code: r.code, key: r.key }); });
+// 진행자 '이전 방' 확인: 방이 살아 있고 열쇠가 맞는지
+app.get('/api/rooms/:code/check', (req, res) => {
+  const r = rooms.get(req.params.code);
+  res.json({ exists: !!r, ok: !!r && r.key === req.query.k, players: r ? r.players.size : 0, played: r ? r.played.length : 0 });
+});
+// 서버가 재시작돼 방이 사라졌을 때, 진행자 브라우저에 저장된 백업으로 같은 방 번호를 되살림
+app.post('/api/rooms/restore', (req, res) => {
+  const snap = req.body && req.body.snapshot;
+  if (!snap || !/^\d{4}$/.test(String(snap.code)) || typeof snap.key !== 'string') return res.status(400).json({ ok: false, reason: '백업 데이터가 올바르지 않아요' });
+  const ex = rooms.get(snap.code);
+  if (ex) return ex.key === snap.key ? res.json({ ok: true, existed: true }) : res.status(409).json({ ok: false, reason: '같은 방 번호를 다른 방이 쓰고 있어요' });
+  restoreRoom(snap);
+  res.json({ ok: true, restored: true });
+});
 
 // ---------------- 게임 정의 ----------------
 // type: skill(폰에서 기록 제출) | halli(서버 진행) | bet(서프라이즈 배팅)
@@ -86,9 +105,9 @@ const FRUITS = ['🍓', '🍌', '🍋', '🍇'];
 const rooms = new Map();
 const makeTeams = (n) => Array.from({ length: n }, (_, i) => ({ id: i, name: `${TEAM_NAMES[i]}팀`, color: TEAM_COLORS[i] }));
 
-function createRoom() {
-  let code;
-  do { code = String(1000 + Math.floor(Math.random() * 9000)); } while (rooms.has(code));
+function createRoom(fixedCode) {
+  let code = fixedCode;
+  if (!code) do { code = String(1000 + Math.floor(Math.random() * 9000)); } while (rooms.has(code));
   const room = {
     code, key: crypto.randomBytes(6).toString('hex'), title: '연수원랜드',
     mode: 'solo', teams: makeTeams(4), players: new Map(),
@@ -97,6 +116,29 @@ function createRoom() {
     timers: [], touched: Date.now(),
   };
   rooms.set(code, room);
+  return room;
+}
+function snapshot(room) {
+  return {
+    v: 1, code: room.code, key: room.key, title: room.title, mode: room.mode, teams: room.teams,
+    players: [...room.players.values()].map((p) => ({ pid: p.pid, name: p.name, team: p.team, pts: p.pts })),
+    played: room.played, hideResults: room.hideResults, draw: room.draw, savedAt: Date.now(),
+  };
+}
+function restoreRoom(s) {
+  const room = createRoom(String(s.code));
+  room.key = s.key;
+  room.title = String(s.title || room.title).slice(0, 30);
+  room.mode = s.mode === 'team' ? 'team' : 'solo';
+  if (Array.isArray(s.teams) && s.teams.length >= 2) room.teams = makeTeams(Math.min(8, s.teams.length)).map((t, i) => ({ ...t, name: String(s.teams[i].name || t.name).slice(0, 10) }));
+  for (const p of (s.players || []).slice(0, 300)) {
+    if (!p || !p.pid) continue;
+    room.players.set(String(p.pid), { pid: String(p.pid), name: String(p.name).slice(0, 12), team: Number(p.team) || 0, online: false, sid: null, pts: Math.max(0, Math.round(Number(p.pts) || 0)) });
+  }
+  room.played = (s.played || []).map(Number).filter((i) => i >= 0 && i < GAMES.length);
+  room.hideResults = !!s.hideResults;
+  if (s.draw && Array.isArray(s.draw.prizes)) room.draw = { prizes: s.draw.prizes.slice(0, 30), winners: (s.draw.winners || []).slice(0, 100), excludeWinners: s.draw.excludeWinners !== false, last: null };
+  room.phase = room.played.length ? 'board' : 'lobby';
   return room;
 }
 setInterval(() => {
@@ -156,7 +198,17 @@ function publicState(room) {
     draw: room.draw,
   };
 }
-function broadcast(room) { room.touched = Date.now(); io.to(room.code).emit('state', publicState(room)); }
+// 많은 사람이 한꺼번에 들어와도 서버가 버티도록 상태 전송을 짧게 묶어서 보냄
+function broadcast(room) {
+  room.touched = Date.now();
+  if (room._bt) return;
+  room._bt = setTimeout(() => {
+    room._bt = null;
+    if (!rooms.has(room.code)) return;
+    io.to(room.code).emit('state', publicState(room));
+    io.to(room.code + ':host').emit('snapshot', snapshot(room)); // 진행자 브라우저에 자동 백업
+  }, 60);
+}
 const onlinePlayers = (room) => [...room.players.values()].filter((p) => p.online);
 
 // ---------------- 진행 흐름 ----------------
@@ -481,8 +533,8 @@ io.on('connection', (socket) => {
   socket.on('host:join', ({ code, key } = {}, cb) => {
     const r = rooms.get(String(code));
     if (!r || r.key !== key) return cb && cb({ ok: false });
-    room = r; role = 'host'; socket.join(r.code);
-    cb && cb({ ok: true }); socket.emit('state', publicState(r));
+    room = r; role = 'host'; socket.join(r.code); socket.join(r.code + ':host');
+    cb && cb({ ok: true }); socket.emit('state', publicState(r)); socket.emit('snapshot', snapshot(r));
   });
 
   socket.on('player:hello', ({ code, pid: saved } = {}, cb) => {

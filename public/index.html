@@ -34,6 +34,12 @@
     </div>
   </div>
 
+  <div class="box" id="prevBox" style="display:none;border-color:var(--accent)">
+    <h2>🔙 진행자: 이전 방으로 돌아가기</h2>
+    <p class="muted">이 브라우저에서 만든 방이에요. 진행자 화면을 실수로 닫았을 때 누르세요</p>
+    <div id="prevList"></div>
+  </div>
+
   <div class="box">
     <h2>🖥️ 진행자: 게임방 만들기</h2>
     <p class="muted">노트북을 TV·빔프로젝터에 연결하고 이 버튼을 누르세요</p>
@@ -48,6 +54,27 @@
   const code = document.getElementById('code');
   document.getElementById('join').onclick = () => { if (/^\d{4}$/.test(code.value)) location.href = '/play/' + code.value; else code.focus(); };
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('join').click(); });
+  // 이 브라우저에서 진행했던 방 (최근 2일)
+  (async () => {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('hostRooms') || '[]').filter((x) => Date.now() - x.at < 2 * 24 * 3600 * 1000); } catch (e) {}
+    if (!list.length) return;
+    const box = document.getElementById('prevBox'), el = document.getElementById('prevList');
+    box.style.display = 'block';
+    const fmt = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    el.innerHTML = list.map((x, i) => `<a class="btn full prev" data-i="${i}" href="/host/${x.code}?k=${encodeURIComponent(x.key)}" style="display:flex;justify-content:space-between;text-decoration:none;margin-top:10px;color:var(--text)">
+      <span>방 <b style="color:var(--accent);letter-spacing:2px">${x.code}</b> · ${fmt(x.at)}</span><span class="muted" data-st="${i}">확인 중…</span></a>`).join('');
+    list.forEach(async (x, i) => {
+      const st = el.querySelector(`[data-st="${i}"]`);
+      try {
+        const r = await fetch(`/api/rooms/${x.code}/check?k=${encodeURIComponent(x.key)}`).then((v) => v.json());
+        let snap = null; try { snap = JSON.parse(localStorage.getItem('snap:' + x.code) || 'null'); } catch (e) {}
+        st.textContent = r.ok ? `진행 중 · ${r.players}명 ▶` : snap && snap.key === x.key ? `서버 재시작됨 · 백업으로 복구 ▶` : '종료된 방';
+        if (!r.ok && !(snap && snap.key === x.key)) el.querySelector(`[data-i="${i}"]`).style.opacity = .45;
+      } catch (e) { st.textContent = '▶'; }
+    });
+  })();
+
   document.getElementById('create').onclick = async () => {
     const r = await fetch('/api/rooms', { method: 'POST' }).then((x) => x.json());
     try { localStorage.setItem('hostkey:' + r.code, r.key); } catch (e) {}

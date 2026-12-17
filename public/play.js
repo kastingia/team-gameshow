@@ -3,7 +3,7 @@ const code = location.pathname.split('/').pop();
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const socket = io();
+const socket = io({ reconnectionDelay: 500, reconnectionDelayMax: 3000, timeout: 15000 });
 const PKEY = 'pid:' + code;
 let pid = null; try { pid = localStorage.getItem(PKEY); } catch (e) {}
 let S = null, joined = false, lastKey = '', goAt = 0, timers = [];
@@ -13,12 +13,35 @@ const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch
 const clearAll = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); cancelAnimationFrame(t); }); timers = []; };
 $('#roomLbl').textContent = '#' + code;
 
-socket.on('connect', () => socket.emit('player:hello', { code, pid }, (r) => {
-  if (!r || !r.ok) { view.innerHTML = `<div class="center"><div class="big">😢</div><h2>방을 찾을 수 없어요</h2><p class="muted">방 번호를 다시 확인해 주세요</p><a class="btn" href="/" style="text-decoration:none;margin-top:12px">처음으로</a></div>`; return; }
+// ---------- 연결 상태 (끊기면 자동 재연결 + 안내 띠) ----------
+const net = document.createElement('div');
+net.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;padding:10px;text-align:center;font-weight:800;background:#ff5a5f;color:#fff;display:none';
+document.body.appendChild(net);
+const netShow = (t) => { net.textContent = t; net.style.display = t ? 'block' : 'none'; };
+socket.on('disconnect', () => netShow('🔄 연결이 끊겼어요 · 자동으로 다시 연결하는 중…'));
+socket.io.on('reconnect_attempt', (n) => netShow(`🔄 다시 연결하는 중… (${n})`));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !socket.connected) socket.connect(); });
+window.addEventListener('online', () => { if (!socket.connected) socket.connect(); });
+let helloRetry = null;
+function hello() {
+  clearTimeout(helloRetry);
+  socket.emit('player:hello', { code, pid }, (r) => {
+    if (!r || !r.ok) {
+      // 서버가 다시 시작돼 방이 잠깐 없을 수 있음 → 진행자가 복구할 때까지 자동 재시도
+      netShow('');
+      view.innerHTML = `<div class="center"><div class="big">⏳</div><h2>방을 찾는 중이에요</h2><p class="muted">방 번호 ${code} · 진행자가 방을 다시 열면 자동으로 이어져요<br>번호가 틀렸다면 처음으로 돌아가 주세요</p><a class="btn" href="/" style="text-decoration:none;margin-top:12px">처음으로</a></div>`;
+      lastKey = ''; helloRetry = setTimeout(hello, 4000); return;
+    }
+    netShow('');
+    onHello(r);
+  });
+}
+socket.on('connect', hello);
+function onHello(r) {
   joined = !!r.joined;
   if (!joined) { pid = null; try { localStorage.removeItem(PKEY); } catch (e) {} }
   lastKey = ''; render();
-}));
+}
 socket.on('state', (s) => {
   const prevPhase = S && S.phase, prevCur = S && S.cur;
   S = s;
@@ -47,13 +70,18 @@ function render() {
   const g = S.game;
   const isPart = joined && g && g.participants.includes(pid);
   const submitted = isPart && g.submitted.includes(pid);
+  if (!joined) {
+    // 입장 화면은 한 번만 그림 (다른 사람이 들어와도 입력 중인 이름이 지워지지 않게)
+    if (lastKey !== 'join:' + S.mode) { lastKey = 'join:' + S.mode; clearAll(); renderJoin(); }
+    else S.teams.forEach((t) => { const c = view.querySelector(`[data-t="${t.id}"] .muted`); if (c) c.textContent = t.members; });
+    return;
+  }
   const key = [joined, S.mode, S.phase, S.cur, isPart, submitted, S.finalStep, S.draw.last && S.draw.last.at,
-    S.phase === 'lobby' ? JSON.stringify(S.teams.map((t) => t.name + t.members)) + me()?.team : '',
+    S.phase === 'lobby' && S.mode === 'team' ? JSON.stringify(S.teams.map((t) => t.name + t.members)) + me()?.team : '',
     S.phase === 'bet' ? JSON.stringify(my.bet) : '', S.phase === 'result' ? (S.result && S.result.game) : ''].join('|');
   if (key === lastKey) return;
   lastKey = key;
   clearAll();
-  if (!joined) return renderJoin();
   switch (S.phase) {
     case 'lobby': return renderLobby();
     case 'intro': return renderIntro();
@@ -85,11 +113,15 @@ function renderJoin() {
     ${solo() ? '' : `<div style="font-weight:700;margin-bottom:8px">팀 선택 <span class="muted" style="font-weight:500">(안 고르면 자동 배정)</span></div>${teamButtons(pickTeam)}`}
     <button class="btn primary cta" id="go">입장하기</button><p class="muted" id="err" style="margin-top:8px;color:var(--bad)"></p></div>`;
   view.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { pickTeam = +b.dataset.t; view.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('sel', x === b)); });
+  $('#nm').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#go').click(); });
   $('#go').onclick = () => {
     const name = $('#nm').value.trim();
     if (!name) { $('#err').textContent = '이름을 입력해 주세요'; return; }
     try { localStorage.setItem('pname', name); } catch (e) {}
-    const send = (force) => socket.emit('player:join', { name, team: pickTeam, force }, (r) => {
+    $('#go').disabled = true; $('#go').textContent = '입장 중…';
+    const send = (force) => socket.timeout(8000).emit('player:join', { name, team: pickTeam, force }, (err, r) => {
+      $('#go').disabled = false; $('#go').textContent = '입장하기';
+      if (err) { $('#err').textContent = '응답이 늦어요. 한 번 더 눌러 주세요'; return; }
       if (r && r.dup) {
         $('#err').innerHTML = `${esc(r.reason)}<br>본인이 맞으면 이어하기를, 아니면 이름 뒤에 숫자를 붙여 주세요.<br><button class="btn" id="again" style="margin-top:8px">🔄 본인이에요 · 이어하기</button>`;
         $('#again').onclick = () => send(true);
@@ -113,10 +145,12 @@ function renderLobby() {
 function renderIntro() {
   const g = game();
   view.innerHTML = `<div class="center">${g.surprise ? '<div class="pill" style="background:#3b2a05;border-color:var(--accent);color:var(--accent)">🎉 SURPRISE GAME</div>' : ''}
-    <div class="big pop">${g.emoji}</div><h2>${esc(g.name)}</h2><p class="muted">${esc(g.tagline)}</p>
+    <h2>${g.emoji} ${esc(g.name)}</h2><p class="muted">${esc(g.tagline)}</p>
+    <canvas id="demo" style="width:170px;aspect-ratio:300/540;border-radius:20px;border:6px solid #2b2f55;margin-top:8px"></canvas>
     <ul class="rules card" style="width:100%;margin-top:10px">${g.rules.map((r, i) => `<li data-n="${i + 1}">${esc(r)}</li>`).join('')}</ul>
     <div style="color:var(--accent);font-weight:700;margin-top:8px">🏅 ${esc(g.scoring)}</div>
     <p class="muted" style="margin-top:8px">${g.type === 'bet' ? '곧 배팅이 시작돼요!' : '진행자가 시작하면 바로 시작돼요!'}</p></div>`;
+  if (window.GameDemo) GameDemo.mount($('#demo'), g.id);
 }
 
 // ---------- 배팅 ----------

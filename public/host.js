@@ -1,12 +1,21 @@
-// 진행자(큰 화면) 스크립트 v2
+// 진행자(큰 화면) 스크립트 - 연수원랜드
 const code = location.pathname.split('/').pop();
 let key = new URLSearchParams(location.search).get('k');
 try { if (!key) key = localStorage.getItem('hostkey:' + code); else localStorage.setItem('hostkey:' + code, key); } catch (e) {}
+// 첫 화면의 '이전 방으로 돌아가기' 목록에 기록
+function rememberRoom(title) {
+  try {
+    const list = JSON.parse(localStorage.getItem('hostRooms') || '[]').filter((x) => x.code !== code);
+    list.unshift({ code, key, title: title || '연수원랜드', at: Date.now() });
+    localStorage.setItem('hostRooms', JSON.stringify(list.slice(0, 5)));
+  } catch (e) {}
+}
+if (key) rememberRoom();
 
 const $ = (s) => document.querySelector(s);
 const stage = $('#stage');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const socket = io();
+const socket = io({ reconnectionDelay: 500, reconnectionDelayMax: 3000 });
 let S = null, lastView = '', timerEnd = 0, goAt = 0, muted = false;
 const loops = [];
 const stopLoops = () => { loops.forEach((t) => clearInterval(t)); loops.length = 0; };
@@ -38,9 +47,38 @@ const toggleFs = () => { if (!document.fullscreenElement) document.documentEleme
 $('#soundBtn').onclick = toggleMute; $('#fsBtn').onclick = toggleFs;
 
 // ---------- 연결 ----------
-socket.on('connect', () => socket.emit('host:join', { code, key }, (r) => {
-  if (!r || !r.ok) stage.innerHTML = `<div class="center"><h2 class="big">방을 찾을 수 없어요</h2><p class="sub">서버가 재시작되었거나 주소가 잘못됐어요</p><p style="margin-top:24px"><a class="btn primary" href="/" style="text-decoration:none">새 게임방 만들기</a></p></div>`;
-}));
+// ---------- 접속 · 자동 백업 · 복구 ----------
+const SNAP = 'snap:' + code;
+socket.on('snapshot', (snap) => { try { localStorage.setItem(SNAP, JSON.stringify(snap)); } catch (e) {} });
+function loadSnap() { try { const s = JSON.parse(localStorage.getItem(SNAP) || 'null'); return s && s.key === key ? s : null; } catch (e) { return null; } }
+async function restore(snap) {
+  const r = await fetch('/api/rooms/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshot: snap }) }).then((x) => x.json()).catch(() => ({ ok: false, reason: '서버에 연결할 수 없어요' }));
+  return r;
+}
+function joinHost() {
+  socket.emit('host:join', { code, key }, async (r) => {
+    if (r && r.ok) { netBanner(''); return; }
+    const snap = loadSnap();
+    if (snap) {
+      // 서버가 다시 시작돼 방이 사라짐 → 이 브라우저의 백업으로 같은 방 번호를 자동 복구
+      stage.innerHTML = `<div class="center"><div style="font-size:80px">🛠️</div><h2 class="big">방을 복구하는 중…</h2><p class="sub">방 ${code} · 참가자 ${snap.players.length}명 · 진행한 게임 ${snap.played.length}개</p></div>`;
+      const res = await restore(snap);
+      if (res.ok) return joinHost();
+      stage.innerHTML = `<div class="center"><h2 class="big">복구하지 못했어요</h2><p class="sub">${esc(res.reason || '')}</p><p style="margin-top:24px"><a class="btn primary" href="/" style="text-decoration:none">새 게임방 만들기</a></p></div>`;
+      return;
+    }
+    stage.innerHTML = `<div class="center"><h2 class="big">방을 찾을 수 없어요</h2><p class="sub">이 브라우저에 방 ${code}의 진행자 정보가 없어요.<br>처음 방을 만든 노트북·브라우저에서 열거나, 저장해 둔 진행자 주소로 들어가 주세요.</p><p style="margin-top:24px"><a class="btn primary" href="/" style="text-decoration:none">첫 화면으로</a></p></div>`;
+  });
+}
+socket.on('connect', joinHost);
+const netBox = document.createElement('div');
+netBox.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;padding:8px 18px;border-radius:999px;font-weight:800;background:#ff5a5f;color:#fff;display:none';
+document.body.appendChild(netBox);
+function netBanner(t) { netBox.textContent = t; netBox.style.display = t ? 'block' : 'none'; }
+socket.on('disconnect', () => netBanner('🔄 서버와 연결이 끊겼어요 · 다시 연결하는 중…'));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !socket.connected) socket.connect(); });
+// 진행자 화면이 열려 있는 동안 무료 서버가 잠들지 않도록 4분마다 깨움
+setInterval(() => { fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
 const cmd = (type, extra = {}) => socket.emit('host:cmd', { type, ...extra });
 
 socket.on('state', (s) => {
@@ -48,6 +86,7 @@ socket.on('state', (s) => {
   if (s.game && s.game.remainingMs != null) timerEnd = Date.now() + s.game.remainingMs;
   if (s.game && s.game.countdownMs != null) goAt = Date.now() + s.game.countdownMs;
   $('#title').textContent = s.title; document.title = `진행 화면 · ${s.title}`;
+  if (!prev) rememberRoom(s.title);
   $('#hideLbl').textContent = s.hideResults ? '숨김 (최종 우승만 발표)' : '공개';
   if (prev) {
     if (prev.phase !== s.phase) { if (s.phase === 'play') sfx.go(); if (s.phase === 'result') sfx.fanfare(); if (s.phase === 'intro' || s.phase === 'bet') sfx.ding(); }
@@ -145,15 +184,15 @@ function renderBoard() {
 function renderIntro() {
   const g = curGame();
   const online = S.players.filter((p) => p.online).length;
-  stage.innerHTML = `<div class="center intro">
+  stage.innerHTML = `<div class="introWrap"><div class="center intro" style="align-items:flex-start;text-align:left">
     ${g.surprise ? '<div class="surBadge pop">🎉 SURPRISE GAME 🎉</div>' : ''}
-    <div class="e pop" style="font-size:${g.surprise ? 100 : 120}px">${g.emoji}</div>
-    <h2 class="big up">${esc(g.name)}</h2>
-    <p class="sub">${esc(g.tagline)}</p>
+    <div style="display:flex;align-items:center;gap:20px"><div class="e pop" style="font-size:96px">${g.emoji}</div><div><h2 class="big up">${esc(g.name)}</h2><p class="sub" style="margin-top:4px">${esc(g.tagline)}</p></div></div>
     <ul class="rules">${g.rules.map((r, i) => `<li data-n="${i + 1}" class="up" style="animation-delay:${200 + i * 150}ms">${esc(r)}</li>`).join('')}</ul>
     <div class="scoring up" style="animation-delay:700ms">🏅 ${esc(g.scoring)}</div>
     <p class="sub" style="margin-top:18px">참가 <b style="color:var(--text)">${online}</b>명 · <b style="color:var(--accent)">Space로 ${g.type === 'bet' ? '배팅 시작' : '시작'}</b></p>
-  </div>`;
+  </div>
+  <div class="demoPhone pop"><div class="demoTag">▶ 플레이 방법</div><canvas id="demo"></canvas></div></div>`;
+  if (window.GameDemo) GameDemo.mount($('#demo'), g.id);
 }
 
 // ---------- 배팅 ----------
@@ -430,6 +469,10 @@ $('#menu').onclick = (e) => {
     if (S && ['play', 'countdown', 'bet'].includes(S.phase) && !confirm('진행 중인 게임을 중단할까요? (점수 미반영)')) return;
     cmd('goto', { phase: a });
   } else if (a === 'hide') cmd('hide', { value: !S.hideResults });
+  else if (a === 'hostlink') {
+    const url = `${location.origin}/host/${code}?k=${key}`;
+    navigator.clipboard?.writeText(url).then(() => alert('진행자 주소를 복사했어요.\n카톡 나와의 채팅 등에 붙여 넣어 두면 다른 기기에서도 진행자로 들어올 수 있어요.\n(참가자에게는 보내지 마세요)'), () => prompt('아래 진행자 주소를 복사해 두세요', url));
+  }
   else if (a === 'remote') { $('#remoteQr').src = `/qr/remote/${code}.png?k=${encodeURIComponent(key)}`; $('#remoteOv').classList.add('open'); }
   else if (a === 'reset') { if (confirm('모든 점수와 진행 기록을 초기화할까요? (참가자는 유지)')) cmd('reset'); }
 };
